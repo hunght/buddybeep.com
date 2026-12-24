@@ -7,7 +7,7 @@ interface ConversationContext {
   chatSession: ChatSession
 }
 
-export class GeminiApiBot extends AbstractBot {
+class GeminiApiBot extends AbstractBot {
   private conversationContext?: ConversationContext
   sdk: GoogleGenerativeAI
 

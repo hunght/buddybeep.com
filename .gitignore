@@ -22,6 +22,7 @@ dist-ssr
 *.sw?
 
 .env*
+!.env.example
 
 build/*
 
@@ -29,3 +30,8 @@ build/*
 .env.sentry-build-plugin
 
 .env
+
+*.bak
+*.pem
+*.key
+native/*.json

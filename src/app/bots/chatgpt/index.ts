@@ -4,25 +4,11 @@ import { ChatError, ErrorCode } from '~utils/errors'
 import { AsyncAbstractBot, MessageParams } from '../abstract-bot'
 import { ChatGPTApiBot } from '../chatgpt-api'
 import { ChatGPTAzureApiBot } from '../chatgpt-azure'
-import { ChatGPTWebBot } from '../chatgpt-webapp'
-import { PoeWebBot } from '../poe'
 import { OpenRouterBot } from '../openrouter'
 
 export class ChatGPTBot extends AsyncAbstractBot {
   async initializeBot() {
     const { chatgptMode, ...config } = await getUserConfig()
-    if (chatgptMode === ChatGPTMode.API) {
-      if (!config.openaiApiKey) {
-        throw new ChatError('OpenAI API key not set', ErrorCode.API_KEY_NOT_SET)
-      }
-      return new ChatGPTApiBot({
-        openaiApiKey: config.openaiApiKey,
-        openaiApiHost: config.openaiApiHost,
-        chatgptApiModel: config.chatgptApiModel,
-        chatgptApiTemperature: config.chatgptApiTemperature,
-        chatgptApiSystemMessage: config.chatgptApiSystemMessage,
-      })
-    }
     if (chatgptMode === ChatGPTMode.Azure) {
       if (!config.azureOpenAIApiInstanceName || !config.azureOpenAIApiDeploymentName || !config.azureOpenAIApiKey) {
         throw new Error('Please check your Azure OpenAI API configuration')
@@ -33,9 +19,6 @@ export class ChatGPTBot extends AsyncAbstractBot {
         azureOpenAIApiInstanceName: config.azureOpenAIApiInstanceName,
       })
     }
-    if (chatgptMode === ChatGPTMode.Poe) {
-      return new PoeWebBot(config.chatgptPoeModelName)
-    }
     if (chatgptMode === ChatGPTMode.OpenRouter) {
       if (!config.openrouterApiKey) {
         throw new ChatError('OpenRouter API key not set', ErrorCode.API_KEY_NOT_SET)
@@ -43,7 +26,16 @@ export class ChatGPTBot extends AsyncAbstractBot {
       const model = `openai/${config.openrouterOpenAIModel}`
       return new OpenRouterBot({ apiKey: config.openrouterApiKey, model })
     }
-    return new ChatGPTWebBot(config.chatgptWebappModelName)
+    if (!config.openaiApiKey) {
+      throw new ChatError('OpenAI API key not set', ErrorCode.API_KEY_NOT_SET)
+    }
+    return new ChatGPTApiBot({
+      openaiApiKey: config.openaiApiKey,
+      openaiApiHost: config.openaiApiHost,
+      chatgptApiModel: config.chatgptApiModel,
+      chatgptApiTemperature: config.chatgptApiTemperature,
+      chatgptApiSystemMessage: config.chatgptApiSystemMessage,
+    })
   }
 
   async sendMessage(params: MessageParams) {

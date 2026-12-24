@@ -9,12 +9,11 @@ import {
 import { BotId } from './bots'
 import Layout from './components/Layout'
 
-import PremiumPage from './pages/PremiumPage'
+import DiagnosticsPage from './pages/DiagnosticsPage'
 import SettingPage from './pages/SettingPage'
 import SingleBotChatPanel from './pages/SingleBotChatPanel'
 import { useEnabledBots } from './hooks/use-enabled-bots'
 import { first } from 'lodash-es'
-import posthog from 'posthog-js'
 
 const rootRoute = createRootRoute()
 
@@ -62,40 +61,29 @@ const chatRoute = createRoute({
   component: ChatRoute,
 })
 
+const diagnosticsRoute = createRoute({
+  getParentRoute: () => layoutRoute,
+  path: 'diagnostics',
+  component: DiagnosticsPage,
+})
+
 const settingRoute = createRoute({
   getParentRoute: () => layoutRoute,
   path: 'setting',
   component: SettingPage,
 })
 
-export const premiumRoute = createRoute({
-  getParentRoute: () => layoutRoute,
-  path: 'premium',
-  component: PremiumPage,
-  validateSearch: (search: Record<string, unknown>) => {
-    return {
-      source: search.source as string | undefined,
-    }
-  },
-})
-
 const routeTree = rootRoute.addChildren([
-  layoutRoute.addChildren([indexRoute, agentchatRoute, chatRoute, settingRoute, premiumRoute]),
+  layoutRoute.addChildren([indexRoute, agentchatRoute, chatRoute, diagnosticsRoute, settingRoute]),
 ])
 
 const hashHistory = createHashHistory()
 const router = createRouter({ routeTree, history: hashHistory })
-
-// Add a listener to track page views
-router.subscribe('onLoad', () => {
-  const path = window.location.hash.substring(1) || '/'
-  console.log('onLoad', path)
-  posthog.capture('$pageview', { path })
-})
 
 declare module '@tanstack/react-router' {
   interface Register {
     router: typeof router
   }
 }
+
 export { router }

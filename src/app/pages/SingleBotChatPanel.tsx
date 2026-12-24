@@ -1,5 +1,7 @@
-import { FC } from 'react'
+import { useAtom } from 'jotai'
+import { FC, useEffect } from 'react'
 import { useChat } from '~app/hooks/use-chat'
+import { pendingHandoffAtom } from '~app/state/handoffAtom'
 import { BotId } from '../bots'
 import ConversationPanel from '../components/Chat/ConversationPanel'
 
@@ -10,7 +12,16 @@ interface Props {
 
 const SingleBotChatPanel: FC<Props> = ({ botId, agentId }) => {
   const chat = useChat(botId, agentId)
-  console.log('chat', chat)
+  const [pendingHandoff, setPendingHandoff] = useAtom(pendingHandoffAtom)
+
+  useEffect(() => {
+    if (pendingHandoff && pendingHandoff.targetBotId === botId && !chat.generating) {
+      const prompt = pendingHandoff.prompt
+      setPendingHandoff(null)
+      chat.sendMessage(prompt)
+    }
+  }, [botId, chat, pendingHandoff, setPendingHandoff])
+
   return (
     <div className="overflow-hidden h-full">
       <ConversationPanel

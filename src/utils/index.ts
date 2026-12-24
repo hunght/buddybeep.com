@@ -1,10 +1,9 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
-import { v4 } from 'uuid'
 import Browser from 'webextension-polyfill'
 
 export function uuid() {
-  return v4()
+  return crypto.randomUUID()
 }
 
 export function getVersion() {

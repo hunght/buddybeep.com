@@ -1,3 +1,5 @@
+set -euo pipefail
+
 # Read the current version from key.json
 current_version=$(jq -r '.version' key.json)
 
@@ -13,8 +15,8 @@ rm -rf build/*
 vite build
 
 # Add verbose output and explicit manifest inclusion
-zip -rv build/buddybeep-$new_version.zip dist/manifest.json dist
-key.json backup to key.json.bak
+zip -rv build/buddybeep-$new_version.zip dist/manifest.json $(find dist -type f ! -name "*.map")
+# key.json backup to key.json.bak
 cp key.json key.json.bak
 # Remove key from key.json
 jq 'del(.key)' key.json >temp.json && mv temp.json key.json

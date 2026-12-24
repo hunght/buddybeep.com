@@ -1,10 +1,12 @@
 import he from 'he'
-import { DOMParser } from 'xmldom'
 
 import type { LangOption, TranscriptItem } from '../type'
 
 export async function getLangOptionsWithLink(videoId: string): Promise<LangOption[] | undefined> {
-  const videoPageResponse = await fetch(`https://www.youtube.com/watch?v=${videoId}`)
+  if (!videoId || typeof videoId !== 'string') {
+    return
+  }
+  const videoPageResponse = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`)
   const videoPageHtml = await videoPageResponse.text()
   const splittedHtml = videoPageHtml.split('"captions":')
 
@@ -29,7 +31,7 @@ export async function getLangOptionsWithLink(videoId: string): Promise<LangOptio
   })
 }
 
-export async function getTranscript(langOption: LangOption): Promise<string> {
+async function getTranscript(langOption: LangOption): Promise<string> {
   const rawTranscript = await getRawTranscript(langOption.link)
   const transcript = rawTranscript.map((item) => item.text).join(' ')
   return transcript
@@ -69,18 +71,32 @@ function parseNode(node) {
 function parseXML(xmlString): any {
   const parser = new DOMParser()
   const xmlDoc = parser.parseFromString(xmlString, 'text/xml')
+  if (!xmlDoc.documentElement || xmlDoc.querySelector('parsererror')) {
+    return { text: [] }
+  }
   const json = parseNode(xmlDoc.documentElement)
   return json
 }
 
 export async function getRawTranscript(link: string): Promise<TranscriptItem[]> {
+  let url: URL
+  try {
+    url = new URL(link)
+  } catch {
+    return []
+  }
+  if (url.protocol !== 'https:' || (url.hostname !== 'youtube.com' && !url.hostname.endsWith('.youtube.com'))) {
+    return []
+  }
+
   // Get Transcript
-  const transcriptPageResponse = await fetch(link) // default 0
+  const transcriptPageResponse = await fetch(url.toString()) // default 0
   const transcriptPageXml = await transcriptPageResponse.text()
 
   // Parse Transcript
   const jQueryParse = parseXML(transcriptPageXml)
-  const textNodes = jQueryParse.text
+  const rawTextNodes = jQueryParse.text
+  const textNodes = Array.isArray(rawTextNodes) ? rawTextNodes : rawTextNodes ? [rawTextNodes] : []
   return textNodes.map((i: any) => {
     return {
       start: i.start,

@@ -2,9 +2,10 @@ import { isArray } from 'lodash-es'
 import { DEFAULT_CHATGPT_SYSTEM_MESSAGE } from '~app/consts'
 import { UserConfig } from '~services/user-config'
 import { ChatError, ErrorCode } from '~utils/errors'
+import { isAllowedApiHost } from '~utils/security'
 import { parseSSEResponse } from '~utils/sse'
 import { AbstractBot, SendMessageParams } from '../abstract-bot'
-import { file2base64 } from '../bing/utils'
+import { file2base64 } from '~utils/file'
 import { ChatMessage } from './types'
 import logger from '~utils/logger'
 
@@ -122,6 +123,9 @@ export class ChatGPTApiBot extends AbstractChatGPTApiBot {
 
   async fetchCompletionApi(messages: ChatMessage[], signal?: AbortSignal) {
     const { openaiApiKey, openaiApiHost } = this.config
+    if (!isAllowedApiHost(openaiApiHost)) {
+      throw new Error('Invalid OpenAI API host. Use an HTTPS URL or localhost.')
+    }
     const hasImageInput = messages.some(
       (message) => isArray(message.content) && message.content.some((part) => part.type === 'image_url'),
     )

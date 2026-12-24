@@ -1,14 +1,3 @@
-export function formatDecimal(value: number) {
-  return new Intl.NumberFormat('en-US', { notation: 'compact' }).format(value)
-}
-
-export function formatAmount(value: number) {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-  }).format(value)
-}
-
 export function formatTime(time: number) {
   const date = new Date(time)
   const month = String(date.getMonth() + 1).padStart(2, '0')

@@ -9,10 +9,6 @@ export interface ChatMessageModel {
   error?: ChatError
 }
 
-export interface ConversationModel {
-  messages: ChatMessageModel[]
-}
-
 export interface PostData {
   authorName: string
   authorHeadline: string

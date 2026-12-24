@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import logo from '~/assets/logo-64.png'
 import { cx } from '~/utils'
 import { FaRegEdit } from 'react-icons/fa'
-import { FiSettings } from 'react-icons/fi'
+import { FiActivity, FiSettings } from 'react-icons/fi'
 import { sidebarCollapsedAtom } from '~app/state'
 
 import GuideModal from '../GuideModal'
@@ -173,6 +173,16 @@ function Sidebar() {
       </div>
 
       <div className="mt-auto pt-2">{!collapsed && <hr className="border-[#ffffff4d]" />}</div>
+      <Link
+        to="/diagnostics"
+        title="Diagnostics"
+        aria-label="Diagnostics"
+        className="flex items-center gap-3 rounded-lg px-3 py-3 mb-3 text-sm font-medium hover:bg-secondary"
+        activeProps={{ className: 'bg-secondary text-primary-blue' }}
+      >
+        <FiActivity size={19} />
+        {!collapsed && 'Diagnostics'}
+      </Link>
       <GuideModal />
     </motion.aside>
   )

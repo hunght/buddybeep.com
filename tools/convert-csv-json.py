@@ -1,9 +1,11 @@
 import csv
 import json
+from pathlib import Path
 
+ROOT = Path(__file__).resolve().parent.parent
 # File paths
-csv_file_path = '/Users/owner/source/extentions/chathub/tools/prompts.csv'
-json_file_path = '/Users/owner/source/extentions/chathub/src/assets/prompts.vn.json'
+csv_file_path = ROOT / 'tools' / 'prompts.csv'
+json_file_path = ROOT / 'src' / 'assets' / 'prompts.vn.json'
 
 # Initialize an empty dictionary to hold the converted data
 data = {}

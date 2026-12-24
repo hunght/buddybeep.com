@@ -11,7 +11,7 @@ const LIBRARY_PROMPT: Prompt = {
   prompt: '',
 }
 
-export interface ComboboxContextValue {
+interface ComboboxContextValue {
   activeIndex: number | null
   getItemProps: ReturnType<typeof useInteractions>['getItemProps']
   handleSelect: (prompt: Prompt) => void

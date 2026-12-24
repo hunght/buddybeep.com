@@ -1,22 +1,9 @@
-import { useEffect, useState } from 'react'
-
-// Inject to the webpage itself
-import './google-sidebar-base.css'
+import { useEffect, useRef, useState } from 'react'
 
 import { getDocumentDescription, getDocumentTextFromDOM } from '~content-script/helper/dom'
 import { useTranslation } from 'react-i18next'
 import logger from '~utils/logger'
 import LoadingOverlay from './loading-overlay'
-import { useSuccessPopup } from '~/hooks/useSuccessPopup'
-
-// Debounce function with TypeScript type annotations
-function debounce<F extends (...args: any[]) => any>(func: F, wait: number): F {
-  let timeoutId: number | null = null
-  return function (this: ThisParameterType<F>, ...args: Parameters<F>) {
-    clearTimeout(timeoutId!)
-    timeoutId = window.setTimeout(() => func.apply(this, args), wait) as unknown as number
-  } as F
-}
 
 interface TooltipProps {
   children: React.ReactNode
@@ -27,35 +14,39 @@ const Tooltip: React.FC<TooltipProps> = ({ children, text }) => {
   const [isVisible, setIsVisible] = useState(false)
 
   return (
-    <div style={{ position: 'relative' }}>
+    <div className="tooltip-wrapper">
       <div onMouseEnter={() => setIsVisible(true)} onMouseLeave={() => setIsVisible(false)}>
         {children}
       </div>
-      {isVisible && (
-        <div
-          style={{
-            position: 'absolute',
-            bottom: '100%',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            backgroundColor: 'rgba(0, 0, 0, 0.8)',
-            color: 'white',
-            padding: '5px 10px',
-            borderRadius: '4px',
-            fontSize: '12px',
-            maxWidth: '200px', // Set a max-width
-            width: 'max-content', // Ensure it's not always at max-width
-            wordWrap: 'break-word', // Allow long words to break
-            whiteSpace: 'normal', // Allow text to wrap
-            textAlign: 'center', // Center the text
-            zIndex: 1000,
-          }}
-        >
-          {text}
-        </div>
-      )}
+      {isVisible && <div className="tooltip-bubble">{text}</div>}
     </div>
   )
+}
+
+function useOverlayPosition(node: HTMLElement | null, overlayId: string) {
+  useEffect(() => {
+    if (!node) return
+
+    const shadowHost = document.getElementById('buddy-beep-google-sidebar')?.shadowRoot
+    const overlay = shadowHost?.getElementById(overlayId) ?? null
+
+    function update() {
+      if (!overlay || !node) return
+      const rect = node.getBoundingClientRect()
+      overlay.style.top = `${rect.top}px`
+      overlay.style.left = `${rect.left}px`
+      overlay.style.width = `${rect.width}px`
+      overlay.style.height = `${rect.height}px`
+    }
+
+    update()
+    window.addEventListener('resize', update)
+    window.addEventListener('scroll', update)
+    return () => {
+      window.removeEventListener('resize', update)
+      window.removeEventListener('scroll', update)
+    }
+  }, [node, overlayId])
 }
 
 const GoogleSidebar: React.FC = () => {
@@ -66,8 +57,18 @@ const GoogleSidebar: React.FC = () => {
   const { t } = useTranslation()
   const isPrintLayout = document.body.id === 'print-layout'
   const [selectedOption, setSelectedOption] = useState('article')
-  const { setShowSuccess } = useSuccessPopup()
+  const [copied, setCopied] = useState(false)
   const [buttonsDisabled, setButtonsDisabled] = useState(false)
+  const debouncedMouseoverRef = useRef<((event: MouseEvent) => void) | null>(null)
+
+  // Listen for re-open event from contentTest.tsx mount()
+  useEffect(() => {
+    const shadowRoot = document.getElementById('buddy-beep-google-sidebar')?.shadowRoot
+    if (!shadowRoot) return
+    const handleReopen = () => setIsOpen(true)
+    shadowRoot.addEventListener('buddy-beep-reopen', handleReopen)
+    return () => shadowRoot.removeEventListener('buddy-beep-reopen', handleReopen)
+  }, [])
 
   useEffect(() => {
     function highlightTextSelection(event: { target: any }) {
@@ -94,131 +95,56 @@ const GoogleSidebar: React.FC = () => {
       document.removeEventListener('mouseup', highlightTextSelection)
     }
   }, [])
+
   useEffect(() => {
-    const preventClick = (event: MouseEvent): void => {
-      if (event.target !== document.getElementById('buddy-beep-google-sidebar')) {
-        event.preventDefault()
-        event.stopPropagation()
-        console.log('Clicked but prevented!')
-      }
+    // Clean up old listener with the persisted reference
+    if (debouncedMouseoverRef.current) {
+      document.removeEventListener('mouseover', debouncedMouseoverRef.current)
+      debouncedMouseoverRef.current = null
     }
 
-    // Adding event listener during component mount
-    document.addEventListener('click', preventClick)
+    if (selectedOption !== 'selection') return
 
-    // Cleanup listener when component unmounts
+    let timeoutId: number | null = null
+    const handler = (event: MouseEvent) => {
+      if (timeoutId) clearTimeout(timeoutId)
+      timeoutId = window.setTimeout(() => {
+        const hoveredElement = event.target as HTMLElement
+        if (hoveredElement) {
+          setCurrentNode(hoveredElement)
+        }
+      }, 300) as unknown as number
+    }
+
+    debouncedMouseoverRef.current = handler
+    document.addEventListener('mouseover', handler)
     return () => {
-      document.removeEventListener('click', preventClick)
-    }
-  }, [])
-  useEffect(() => {
-    // Inject into the ShadowDOM
-    const highlightOverSelection = (event: { target: any }) => {
-      const hoveredElement = event.target
-      if (hoveredElement) {
-        setCurrentNode(hoveredElement)
-      }
-    }
-    const debounceHighlightOverSelection = debounce(highlightOverSelection, 300)
-
-    document.removeEventListener('mouseover', debounceHighlightOverSelection)
-    if (selectedOption !== 'selection') {
-      return
-    }
-
-    document.addEventListener('mouseover', debounceHighlightOverSelection)
-    return () => {
-      document.removeEventListener('mouseover', debounceHighlightOverSelection)
+      if (timeoutId) clearTimeout(timeoutId)
+      document.removeEventListener('mouseover', handler)
+      debouncedMouseoverRef.current = null
     }
   }, [selectedOption])
 
-  useEffect(() => {
-    if (!currentNode) {
-      return
-    }
-
-    const shadowHost = document.getElementById('buddy-beep-google-sidebar')?.shadowRoot
-
-    const overlay = shadowHost?.getElementById('buddy-beep-overlay-hole') ?? null
-    updateOverlay()
-    window.addEventListener('resize', updateOverlay) // Update on resize
-    window.addEventListener('scroll', updateOverlay) // Update on scroll
-
-    function updateOverlay() {
-      if (!overlay || !currentNode) {
-        return
-      }
-
-      const rect = currentNode.getBoundingClientRect()
-
-      overlay.style.top = `${rect.top}px`
-      overlay.style.left = `${rect.left}px`
-      overlay.style.width = `${rect.width}px`
-      overlay.style.height = `${rect.height}px`
-    }
-    return () => {
-      window.removeEventListener('resize', updateOverlay)
-      window.removeEventListener('scroll', updateOverlay)
-    }
-  }, [currentNode, selectedOption])
+  useOverlayPosition(currentNode, 'buddy-beep-overlay-hole')
+  useOverlayPosition(currentNodeSelected, 'buddy-beep-overlay-hole-selected')
 
   useEffect(() => {
-    if (!currentNodeSelected) {
-      return
-    }
-
-    const shadowHost = document.getElementById('buddy-beep-google-sidebar')?.shadowRoot
-
-    const overlay = shadowHost?.getElementById('buddy-beep-overlay-hole-selected') ?? null
-    updateOverlay()
-    window.addEventListener('resize', updateOverlay) // Update on resize
-    window.addEventListener('scroll', updateOverlay) // Update on scroll
-
-    function updateOverlay() {
-      if (!overlay || !currentNodeSelected) {
-        return
-      }
-
-      const rect = currentNodeSelected.getBoundingClientRect()
-
-      overlay.style.top = `${rect.top}px`
-      overlay.style.left = `${rect.left}px`
-      overlay.style.width = `${rect.width}px`
-      overlay.style.height = `${rect.height}px`
-    }
-    return () => {
-      window.removeEventListener('resize', updateOverlay)
-      window.removeEventListener('scroll', updateOverlay)
-    }
-  }, [currentNodeSelected, selectedOption])
-
-  // Function to handle option selection
-  const handleSelectOption = (option: string) => {
-    setSelectedOption(option)
-  }
-  useEffect(() => {
-    if (selectedOption === 'selection') {
-      return
-    }
+    if (selectedOption === 'selection') return
     if (selectedOption === 'article') {
-      // find article in document
       const article = document.querySelector('article')
       if (article) {
         setCurrentNodeSelected(article)
         return
       }
-      // find main in document
       const main = document.querySelector('main')
       if (main) {
         setCurrentNodeSelected(main)
         return
       }
-      const body = document.querySelector('body')
-      setCurrentNodeSelected(body)
+      setCurrentNodeSelected(document.querySelector('body'))
     }
     if (selectedOption === 'full-page') {
-      const body = document.querySelector('body')
-      setCurrentNodeSelected(body)
+      setCurrentNodeSelected(document.querySelector('body'))
     }
   }, [selectedOption])
 
@@ -228,23 +154,27 @@ const GoogleSidebar: React.FC = () => {
       existingElement.style.display = isOpen ? 'block' : 'none'
     }
   }, [isOpen])
-  const content = getDocumentTextFromDOM(currentNodeSelected)
+
   if (isPrintLayout) {
     return <div />
   }
-  const onClickSave = async () => {
-    const data = await chrome.runtime.sendMessage({
-      action: 'saveContent',
-      content,
-      link: window.location.href,
-      title: document.title,
-      description: getDocumentDescription(),
-    })
 
-    setIsOpen(false)
-
-    setShowSuccess(data?.noteId ?? '')
+  const onClickCopyMarkdown = async () => {
+    if (buttonsDisabled) return
+    try {
+      setButtonsDisabled(true)
+      const content = getDocumentTextFromDOM(currentNodeSelected)
+      const md = `# ${document.title}\n\nSource: ${window.location.href}\n\n${content}`
+      await navigator.clipboard.writeText(md)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    } catch (error) {
+      logger.error(error)
+    } finally {
+      setButtonsDisabled(false)
+    }
   }
+
   const onClickSaveAndAsk = async () => {
     if (buttonsDisabled) return
     try {
@@ -252,7 +182,7 @@ const GoogleSidebar: React.FC = () => {
       setLoading(true)
       const content = getDocumentTextFromDOM(currentNodeSelected)
 
-      const data = await chrome.runtime.sendMessage({
+      await chrome.runtime.sendMessage({
         action: 'openSidePanel',
         content,
         link: window.location.href,
@@ -263,7 +193,6 @@ const GoogleSidebar: React.FC = () => {
 
       setIsOpen(false)
       setLoading(false)
-      setShowSuccess(data?.noteId ?? '')
     } catch (error) {
       logger.error(error)
     } finally {
@@ -271,30 +200,27 @@ const GoogleSidebar: React.FC = () => {
       setButtonsDisabled(false)
     }
   }
-  const onClickExpandElement = () => {
-    //find parent note of current node
-    const parent = currentNodeSelected?.parentElement
 
+  const onClickExpandElement = () => {
+    const parent = currentNodeSelected?.parentElement
     if (parent) {
       setCurrentNodeSelected(parent)
     }
   }
-  const onClickCollapseElement = (event) => {
-    //find first child note of current node
-    const child = currentNodeSelected?.children[0]
 
+  const onClickCollapseElement = () => {
+    const child = currentNodeSelected?.children[0]
     if (child) {
-      setCurrentNodeSelected(child)
+      setCurrentNodeSelected(child as HTMLElement)
     }
   }
-  const handleMouseUpButton = (event) => {
+
+  const handleMouseUpButton = (event: React.MouseEvent) => {
     event.stopPropagation()
   }
+
   return (
-    <div
-      onMouseUp={handleMouseUpButton} // Stop propagation
-      className="z-[9999] relative bg-red-500"
-    >
+    <div onMouseUp={handleMouseUpButton} className="z-[9999] relative bg-red-500">
       <div className="flex absolute top-0 left-0">
         <div id="buddy-beep-overlay-container">
           {currentNodeSelected && (
@@ -304,13 +230,13 @@ const GoogleSidebar: React.FC = () => {
                 {selectedOption === 'article' && (
                   <div className="w-10 mx-auto pointer-events-auto flex justify-between">
                     <button
-                      className="w-5 h-5 bg-gray-500 font-bold text-white text-center  cursor-pointer"
+                      className="w-5 h-5 bg-gray-500 font-bold text-white text-center cursor-pointer"
                       onClick={onClickExpandElement}
                     >
                       +
                     </button>
                     <button
-                      className="w-5 h-5 bg-gray-500 font-bold text-white text-center p-0  cursor-pointer"
+                      className="w-5 h-5 bg-gray-500 font-bold text-white text-center p-0 cursor-pointer"
                       onClick={onClickCollapseElement}
                     >
                       -
@@ -323,93 +249,26 @@ const GoogleSidebar: React.FC = () => {
         </div>
         <div id="sidebar">
           <div className="sidebar-toggle text-xl">
-            <span
-              className="text-white font-bold cursor-pointer transition-colors duration-300 bg-opacity-50 absolute right-0 top-0 mr-1 rounded-full w-15 h-15 items-center content-center text-center text-12"
-              onClick={() => {
-                setIsOpen(false)
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.color = 'rgb(255, 192, 203)' // Pink color on hover
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.color = 'white' // Reset to white
-              }}
-            >
+            <button className="close-btn" onClick={() => setIsOpen(false)} type="button">
               X
-            </span>
+            </button>
 
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'row',
-                gap: '8px',
-                marginTop: '12px',
-                marginBottom: '8px',
-              }}
-            >
-              <Tooltip text={chrome.i18n.getMessage('saveTooltip') || 'Save the selected content to your notes'}>
+            <div className="button-row">
+              <Tooltip text="Copy the selected section as Markdown to your clipboard">
                 <button
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '4px 8px',
-                    backgroundColor: '#4F46E5',
-                    color: 'white',
-                    border: 'none',
-                    borderRadius: '4px',
-                    fontWeight: '600',
-                    fontSize: '14px',
-                    cursor: buttonsDisabled ? 'not-allowed' : 'pointer',
-                    transition: 'background-color 0.2s',
-                    opacity: buttonsDisabled ? 0.5 : 1,
-                  }}
-                  onMouseEnter={(e) => {
-                    if (!buttonsDisabled) {
-                      e.currentTarget.style.backgroundColor = '#4338CA'
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    if (!buttonsDisabled) {
-                      e.currentTarget.style.backgroundColor = '#4F46E5'
-                    }
-                  }}
-                  onClick={onClickSave}
+                  className={`btn-save${buttonsDisabled ? ' btn-disabled' : ''}`}
+                  onClick={onClickCopyMarkdown}
                   disabled={buttonsDisabled}
                 >
-                  {chrome.i18n.getMessage('save')}
+                  {copied ? 'Copied!' : 'Copy MD'}
                 </button>
               </Tooltip>
 
               <Tooltip
-                text={chrome.i18n.getMessage('askTooltip') || 'Save the content and open AI chat to ask questions'}
+                text={chrome.i18n.getMessage('askTooltip') || 'Open AI chat with the selected content'}
               >
                 <button
-                  style={{
-                    width: '100px',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '4px 8px',
-                    backgroundColor: 'white',
-                    color: '#4F46E5',
-                    border: '1px solid #4F46E5',
-                    borderRadius: '4px',
-                    fontWeight: '600',
-                    fontSize: '14px',
-                    cursor: buttonsDisabled ? 'not-allowed' : 'pointer',
-                    transition: 'background-color 0.2s, color 0.2s',
-                    opacity: buttonsDisabled ? 0.5 : 1,
-                  }}
-                  onMouseEnter={(e) => {
-                    if (!buttonsDisabled) {
-                      e.currentTarget.style.backgroundColor = '#EEF2FF'
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    if (!buttonsDisabled) {
-                      e.currentTarget.style.backgroundColor = 'white'
-                    }
-                  }}
+                  className={`btn-ask${buttonsDisabled ? ' btn-disabled' : ''}`}
                   onClick={onClickSaveAndAsk}
                   disabled={buttonsDisabled}
                 >
@@ -420,10 +279,8 @@ const GoogleSidebar: React.FC = () => {
             <ul>
               <Tooltip text="Choose a section using + and -">
                 <li
-                  className={` ${selectedOption === 'article' ? 'selected' : ''}`}
-                  onClick={() => {
-                    handleSelectOption('article')
-                  }}
+                  className={selectedOption === 'article' ? 'selected' : ''}
+                  onClick={() => setSelectedOption('article')}
                 >
                   Article
                 </li>
@@ -431,25 +288,26 @@ const GoogleSidebar: React.FC = () => {
               <Tooltip text="Freely choose a part on the page">
                 <li
                   className={selectedOption === 'selection' ? 'selected' : ''}
-                  onClick={() => {
-                    handleSelectOption('selection')
-                  }}
+                  onClick={() => setSelectedOption('selection')}
                 >
                   Selection
                 </li>
               </Tooltip>
               <li
                 className={selectedOption === 'full-page' ? 'selected' : ''}
-                onClick={() => handleSelectOption('full-page')}
+                onClick={() => setSelectedOption('full-page')}
               >
                 Full Page
               </li>
             </ul>
 
-            <span style={{ fontSize: 12, marginLeft: 5, color: 'white' }}>{`${t('Title')}: ` + document.title}</span>
+            <span className="title-label">{`${t('Title')}: ` + document.title}</span>
             {selectedOption === 'selection' && !currentNodeSelected && (
-              <p style={{ fontSize: 13, color: 'red' }}>Hover and click to make selection.</p>
+              <p className="selection-hint">Hover and click to make selection.</p>
             )}
+            <button className="btn-close" onClick={() => setIsOpen(false)} type="button">
+              Close
+            </button>
             <LoadingOverlay loading={loading} />
           </div>
         </div>

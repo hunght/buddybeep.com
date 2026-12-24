@@ -27,7 +27,6 @@ import { useAtomValue } from 'jotai'
 import { youtubeVideoDataAtom } from '~app/state/youtubeAtom'
 import logger from '~utils/logger'
 import { findCurrentItem } from './component/findCurrentItem'
-import { useSuccessPopup } from '~hooks/useSuccessPopup'
 import { useInterval } from '~/hooks/useInterval'
 import { logoBase64 } from '~app/utils/logo'
 
@@ -38,8 +37,7 @@ export const ContentScript: React.FC = () => {
   const [transcriptHTML, setTranscriptHTML] = useState<TranscriptItem[]>([])
   const [open, setOpen] = React.useState(false)
   const [currentLangOption, setCurrentLangOption] = useState<LangOption>()
-  const [isWidgetVisible, setIsWidgetVisible] = useState(true)
-  const { setShowSuccess } = useSuccessPopup()
+  const [isWidgetVisible, setIsWidgetVisible] = useState(false)
   const [autoScroll, setAutoScroll] = useState(false)
   const transcriptRef = useRef<HTMLDivElement>(null)
   const [isPlaying, setIsPlaying] = useState(false)
@@ -48,7 +46,7 @@ export const ContentScript: React.FC = () => {
 
   useEffect(() => {
     chrome.storage.sync.get(['transcriptWidgetVisible'], (result) => {
-      setIsWidgetVisible(result.transcriptWidgetVisible !== false)
+      setIsWidgetVisible(result.transcriptWidgetVisible === true)
     })
   }, [])
 
@@ -198,14 +196,13 @@ export const ContentScript: React.FC = () => {
                 tooltip="Summary video with BuddyBeep"
                 onClick={async () => {
                   const prompt = copyTranscriptAndPrompt(transcriptHTML, document.title)
-                  const data = await chrome.runtime.sendMessage({
+                  await chrome.runtime.sendMessage({
                     action: 'openSidePanel',
                     content: prompt,
                     link: window.location.href,
                     title: document.title,
                     type: 'summary-youtube-videos',
                   })
-                  setShowSuccess(data?.noteId ?? '')
                 }}
                 icon={<ClipboardDocumentListIcon className="h-5 w-5" />}
                 text={chrome.i18n.getMessage('Summary')}

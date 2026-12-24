@@ -1,1 +1,1 @@
-export type FormatWritingType = 'comment' | 'email' | 'message' | 'twitter' | 'linkedin-comment'
+export type FormatWritingType = 'comment' | 'email' | 'message' | 'twitter'

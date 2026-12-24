@@ -1,6 +1,7 @@
 /* eslint-disable react/prop-types */
 
 import { cx } from '~/utils'
+import { sanitizeHref } from '~utils/security'
 import 'github-markdown-css'
 import { FC, ReactNode, useEffect, useMemo, useState } from 'react'
 import { CopyToClipboard } from 'react-copy-to-clipboard'
@@ -50,12 +51,13 @@ const Markdown: FC<{ children: string }> = ({ children }) => {
       linkTarget="_blank"
       components={{
         a: ({ node, ...props }) => {
+          const href = sanitizeHref(props.href)
           if (!props.title) {
-            return <a {...props} />
+            return <a {...props} href={href} rel="noopener noreferrer" />
           }
           return (
             <Tooltip content={props.title}>
-              <a {...props} title={undefined} />
+              <a {...props} href={href} rel="noopener noreferrer" title={undefined} />
             </Tooltip>
           )
         },

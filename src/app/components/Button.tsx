@@ -2,7 +2,6 @@ import { cx } from '~/utils'
 import { ButtonHTMLAttributes, ReactNode } from 'react'
 import { BeatLoader } from 'react-spinners'
 import React from 'react'
-import { motion } from 'framer-motion'
 
 export interface Props {
   text: string
@@ -46,5 +45,3 @@ const Button = React.forwardRef<HTMLButtonElement, Props>((props, ref) => {
 Button.displayName = 'Button'
 
 export default Button
-
-export const MotionButton = motion(Button)

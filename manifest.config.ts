@@ -1,8 +1,10 @@
 import { defineManifest } from '@crxjs/vite-plugin'
 import keyJson from './key.json'
+
 export default defineManifest(async () => {
   return {
     ...keyJson,
+    ...(process.env.BUDDY_LOCAL_KEY && { key: process.env.BUDDY_LOCAL_KEY }),
     manifest_version: 3,
     name: '__MSG_appName__',
     description: '__MSG_appDesc__',
@@ -19,52 +21,30 @@ export default defineManifest(async () => {
     },
     action: {},
     host_permissions: [
-      'https://*.bing.com/',
       'https://gemini.google.com/',
-      'https://*.buddybeep.com/',
       'https://*.anthropic.com/',
       'https://*.claude.ai/',
     ],
-    optional_host_permissions: ['wss://*/*'],
+    optional_host_permissions: [
+      'https://grok.com/*',
+      'https://chatgpt.com/*',
+      'http://localhost/*',
+      'http://127.0.0.1/*',
+      'https://*.duckduckgo.com/*',
+    ],
     permissions: [
-      'identity',
+      ...(process.env.BUDDY_LOCAL_KEY ? ['nativeMessaging'] : []),
       'contextMenus',
       'storage',
       'unlimitedStorage',
-      'declarativeNetRequestWithHostAccess',
       'sidePanel',
       'scripting',
       'activeTab',
     ],
-    oauth2: {
-      client_id: '13736349601-9nol47qdus5r0ou75dmjjk11l8fqcub8.apps.googleusercontent.com',
-      scopes: ['openid', 'email', 'profile'],
-    },
     side_panel: {
       default_path: 'sidepanel.html',
     },
     content_scripts: [
-      {
-        matches: ['https://chat.openai.com/*'],
-        js: ['src/content-script/chatgpt-inpage-proxy.ts'],
-      },
-      {
-        matches: ['https://www.linkedin.com/*'],
-        js: ['src/content-script/linkedin-comment/index.tsx'],
-      },
-      // {
-      //   matches: ['https://www.reddit.com/*'],
-      //   js: ['src/content-script/reddit-comment/index.tsx'],
-      // },
-      // {
-      //   matches: [
-      //     'https://google.com/*',
-      //     'https://www.google.com/*',
-      //     'https://www.bing.com/*',
-      //     'https://www.duckduckgo.com/*',
-      //   ],
-      //   js: ['src/content-script/side-bar/index.tsx'],
-      // },
       {
         matches: ['https://www.youtube.com/*'],
         js: ['src/content-script/youtube-caption/index.tsx'],
@@ -80,38 +60,6 @@ export default defineManifest(async () => {
         },
         description: 'Open BuddyBeep app',
       },
-    },
-    declarative_net_request: {
-      rule_resources: [
-        {
-          id: 'ruleset_bing',
-          enabled: true,
-          path: 'src/rules/bing.json',
-        },
-        {
-          id: 'ruleset_ddg',
-          enabled: true,
-          path: 'src/rules/ddg.json',
-        },
-        {
-          id: 'ruleset_qianwen',
-          enabled: true,
-          path: 'src/rules/qianwen.json',
-        },
-        {
-          id: 'ruleset_baichuan',
-          enabled: true,
-          path: 'src/rules/baichuan.json',
-        },
-        {
-          id: 'ruleset_pplx',
-          enabled: true,
-          path: 'src/rules/pplx.json',
-        },
-      ],
-    },
-    externally_connectable: {
-      matches: ['*://localhost/*', '*://buddybeep.com/*'],
     },
   }
 })

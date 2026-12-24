@@ -5,23 +5,21 @@ import { FiSearch } from 'react-icons/fi'
 import { VscClearAll } from 'react-icons/vsc'
 import { BotId } from '~app/bots'
 import { CHATBOTS } from '~app/consts'
-import { usePremium } from '~app/hooks/use-premium'
 import { clearHistoryMessages } from '~services/chat-history'
 import Dialog from '../Dialog'
 import Tooltip from '../Tooltip'
 import HistoryContent from './Content'
 
-const SearchInput: FC<{ disabled: boolean; value: string; onChange: (v: string) => void }> = (props) => {
+const SearchInput: FC<{ value: string; onChange: (v: string) => void }> = (props) => {
   const { t } = useTranslation()
   return (
     <div className="rounded-xl bg-secondary h-9 flex flex-row items-center px-4 grow">
       <FiSearch size={18} className="mr-[6px] opacity-30" />
       <input
-        className={cx('bg-transparent w-full outline-none text-sm', props.disabled && 'cursor-not-allowed')}
-        placeholder={`${t('Search')} ${props.disabled ? `(${t('Premium Feature')})` : ''}`}
+        className={cx('bg-transparent w-full outline-none text-sm')}
+        placeholder={t('Search')}
         value={props.value}
         onChange={(e) => props.onChange(e.target.value)}
-        disabled={props.disabled}
       />
     </div>
   )
@@ -36,7 +34,6 @@ interface Props {
 const HistoryDialog: FC<Props> = (props) => {
   const botName = useMemo(() => CHATBOTS[props.botId].name, [props.botId])
   const { t } = useTranslation()
-  const premiumState = usePremium()
   const [keyword, setKeyword] = useState('')
 
   const clearAll = useCallback(async () => {
@@ -59,7 +56,7 @@ const HistoryDialog: FC<Props> = (props) => {
             <VscClearAll size={18} className="opacity-80" />
           </div>
         </Tooltip>
-        <SearchInput disabled={!premiumState.activated} value={keyword} onChange={setKeyword} />
+        <SearchInput value={keyword} onChange={setKeyword} />
       </div>
       <HistoryContent botId={props.botId} keyword={keyword} />
     </Dialog>

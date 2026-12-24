@@ -1,77 +1,40 @@
-import { BaichuanWebBot } from './baichuan'
-
-import { BingWebBot } from './bing'
+import { BrowserChatBot } from './browser-chat'
 import { ChatGPTBot } from './chatgpt'
 import { ClaudeBot } from './claude'
-
-import { GrokWebBot } from './grok'
-import { LMSYSBot } from './lmsys'
-import { PerplexityBot } from './perplexity'
-import { PiBot } from './pi'
-import { QianwenWebBot } from './qianwen'
-import { XunfeiBot } from './xunfei'
-import { GeminiProBot } from './gemini-api'
 import { GeminiBot } from './gemini'
+import { GeminiProBot } from './gemini-api'
+import { LocalChatBot } from './local-chat'
+import { OllamaBot } from './ollama'
 
 export type BotId =
   | 'chatgpt'
-  | 'bing'
+  | 'claudeCode'
+  | 'claudeWeb'
+  | 'chatgptWeb'
   | 'gemini'
   | 'geminiPro'
   | 'claude'
-  | 'perplexity'
-  | 'xunfei'
-  | 'vicuna'
-  | 'falcon'
-  | 'mistral'
-  | 'chatglm'
-  | 'llama'
-  | 'pi'
-  | 'wizardlm'
-  | 'qianwen'
-  | 'baichuan'
-  | 'yi'
   | 'grok'
-  | 'gemini'
+  | 'ollama'
 
 export function createBotInstance(botId: BotId) {
   switch (botId) {
     case 'chatgpt':
-      return new ChatGPTBot()
-    case 'bing':
-      return new BingWebBot()
+      return import.meta.env.LOCAL_CHAT ? new LocalChatBot('chatgpt') : new ChatGPTBot()
+    case 'claudeCode':
+      return new LocalChatBot('claudeCode')
     case 'gemini':
       return new GeminiBot()
     case 'claude':
       return new ClaudeBot()
-    case 'xunfei':
-      return new XunfeiBot()
-    case 'vicuna':
-      return new LMSYSBot('vicuna-33b')
-    case 'chatglm':
-      return new LMSYSBot('chatglm2-6b')
-    case 'llama':
-      return new LMSYSBot('llama-2-70b-chat')
-    case 'wizardlm':
-      return new LMSYSBot('wizardlm-13b')
-    case 'falcon':
-      return new LMSYSBot('falcon-180b-chat')
-    case 'mistral':
-      return new LMSYSBot('mixtral-8x7b-instruct-v0.1')
-    case 'yi':
-      return new LMSYSBot('yi-34b-chat')
-    case 'pi':
-      return new PiBot()
-    case 'qianwen':
-      return new QianwenWebBot()
-    case 'baichuan':
-      return new BaichuanWebBot()
-    case 'perplexity':
-      return new PerplexityBot()
     case 'grok':
-      return new GrokWebBot()
+    case 'claudeWeb':
+    case 'chatgptWeb':
+      return new BrowserChatBot(botId)
     case 'geminiPro':
       return new GeminiProBot()
+    case 'ollama':
+      return new OllamaBot()
   }
 }
 

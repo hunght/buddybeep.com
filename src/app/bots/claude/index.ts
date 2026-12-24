@@ -3,7 +3,6 @@ import * as agent from '~services/agent'
 import { AsyncAbstractBot, MessageParams } from '../abstract-bot'
 import { ClaudeApiBot } from '../claude-api'
 import { ClaudeWebBot } from '../claude-web'
-import { PoeWebBot } from '../poe'
 import { ChatError, ErrorCode } from '~utils/errors'
 import { OpenRouterBot } from '../openrouter'
 
@@ -19,9 +18,6 @@ export class ClaudeBot extends AsyncAbstractBot {
         claudeApiModel: config.claudeApiModel,
       })
     }
-    if (claudeMode === ClaudeMode.Webapp) {
-      return new ClaudeWebBot()
-    }
     if (claudeMode === ClaudeMode.OpenRouter) {
       if (!config.openrouterApiKey) {
         throw new ChatError('OpenRouter API key not set', ErrorCode.API_KEY_NOT_SET)
@@ -29,7 +25,7 @@ export class ClaudeBot extends AsyncAbstractBot {
       const model = `anthropic/${config.openrouterClaudeModel}`
       return new OpenRouterBot({ apiKey: config.openrouterApiKey, model })
     }
-    return new PoeWebBot(config.poeModel)
+    return new ClaudeWebBot()
   }
 
   async sendMessage(params: MessageParams) {

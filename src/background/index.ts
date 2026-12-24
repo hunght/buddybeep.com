@@ -2,16 +2,27 @@ import Browser from 'webextension-polyfill'
 import { ALL_IN_ONE_PAGE_ID } from '~app/consts'
 import { getUserConfig } from '~services/user-config'
 import { trackInstallSource } from './source'
-import { readTwitterCsrfToken } from './twitter-cookie'
 import contentTest from './contentTest?script'
 import logger from '~utils/logger'
 import { SidePanelMessageType } from '~app/types/sidePanel'
-import supabase from '~lib/supabase/client'
-import { getUserId } from '~lib/supabase/service'
 
-// expose storage.session to content scripts
-// using `chrome.*` API because `setAccessLevel` is not supported by `Browser.*` API
-chrome.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_AND_UNTRUSTED_CONTEXTS' })
+function isTrustedExtensionSender(sender: Browser.Runtime.MessageSender): boolean {
+  return sender.id === Browser.runtime.id && (!sender.tab || Boolean(sender.url?.startsWith(Browser.runtime.getURL(''))))
+}
+
+function isSafeHttpUrl(value: unknown): value is string {
+  if (typeof value !== 'string') return false
+  try {
+    const url = new URL(value)
+    return url.protocol === 'http:' || url.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+function isSafeRouteSegment(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value)
+}
 
 async function openAppPage({ agentId, botId }: { agentId?: string; botId?: string } = {}) {
   const tabs = await Browser.tabs.query({})
@@ -29,6 +40,7 @@ async function openAppPage({ agentId, botId }: { agentId?: string; botId?: strin
   const hash = startupPage === ALL_IN_ONE_PAGE_ID ? '' : `#/chat/${startupPage}`
   await Browser.tabs.create({ url: `app.html${hash}` })
 }
+
 async function openSettingPage() {
   const tabs = await Browser.tabs.query({})
   const url = Browser.runtime.getURL('app.html#/setting')
@@ -42,33 +54,34 @@ async function openSettingPage() {
 
 Browser.action.onClicked.addListener(async (tab) => {
   openSidePanel()
-  // openAppPage()
   executeContentScript(tab)
 })
 
-function executeContentScript(tab: Browser.Tabs.Tab) {
-  if (tab.url && !tab.url.includes('chrome://')) {
-    if (!tab.id) {
-      return
-    }
+async function executeContentScript(tab: Browser.Tabs.Tab) {
+  if (!tab.id || !isSafeHttpUrl(tab.url)) {
+    return
+  }
+  try {
+    // Try toggling the existing overlay first (script already injected)
+    await chrome.tabs.sendMessage(tab.id, { type: 'mountApp' })
+  } catch {
+    // Script not yet injected — inject it (mount() runs automatically)
     chrome.scripting.executeScript({
       target: { tabId: tab.id },
       files: [contentTest],
     })
-    chrome.tabs.sendMessage(tab.id, { type: 'mountApp' })
   }
 }
+
 Browser.contextMenus.onClicked.addListener(async (info, tab) => {
   const message = {
     content: info.selectionText ?? '',
-    link: info.pageUrl ?? '',
+    link: isSafeHttpUrl(info.pageUrl) ? info.pageUrl : '',
     title: '',
   }
 
   switch (info.menuItemId) {
     case 'composeThis': {
-      // Handle the "Compose this" action
-      console.log('Composing: ' + info.selectionText)
       await chrome.sidePanel.open({ tabId: tab?.id })
       const composeMessage: SidePanelMessageType = {
         ...message,
@@ -77,12 +90,10 @@ Browser.contextMenus.onClicked.addListener(async (info, tab) => {
         postData: null,
         format: 'comment',
       }
-
       Browser.storage.local.set({ sidePanelSummaryAtom: composeMessage })
       break
     }
     case 'replyToThis': {
-      // Handle the "Reply to this" action
       await chrome.sidePanel.open({ tabId: tab?.id })
       const composeMessage: SidePanelMessageType = {
         ...message,
@@ -91,36 +102,17 @@ Browser.contextMenus.onClicked.addListener(async (info, tab) => {
         postData: null,
         format: 'comment',
       }
-
       Browser.storage.local.set({ sidePanelSummaryAtom: composeMessage })
-
       break
     }
     case 'explainThis': {
-      // Handle the "Explain this" action
       await chrome.sidePanel.open({ tabId: tab?.id })
-
       const composeMessage: SidePanelMessageType = {
         ...message,
         subType: null,
         type: 'explain-a-concept',
         postData: null,
         format: 'comment',
-      }
-      const userId = await getUserId()
-      if (userId) {
-        const { data: note } = await supabase
-          .from('notes')
-          .insert({
-            title: message.content,
-            user_id: userId,
-            source_url: message.link,
-          })
-          .select('id')
-          .single()
-        if (note?.id) {
-          composeMessage.noteId = note?.id
-        }
       }
       Browser.storage.local.set({ sidePanelSummaryAtom: composeMessage })
       break
@@ -138,24 +130,18 @@ Browser.runtime.onInstalled.addListener((details) => {
     title: 'BuddyBeep',
     contexts: ['selection'],
   })
-
-  // Submenu: Compose this
   chrome.contextMenus.create({
     id: 'composeThis',
     parentId: 'buddyBeep',
     title: 'Compose this',
     contexts: ['selection'],
   })
-
-  // Submenu: Reply to this
   chrome.contextMenus.create({
     id: 'replyToThis',
     parentId: 'buddyBeep',
     title: 'Reply to this',
     contexts: ['selection'],
   })
-
-  // Submenu: Explain this
   chrome.contextMenus.create({
     id: 'explainThis',
     parentId: 'buddyBeep',
@@ -174,61 +160,25 @@ Browser.commands.onCommand.addListener(async (command) => {
   }
 })
 
-Browser.runtime.onMessage.addListener(async (message, sender, sendResponse) => {
+Browser.runtime.onMessage.addListener(async (message, sender) => {
+  if (sender.id !== Browser.runtime.id) {
+    return
+  }
   logger.debug('onMessage', message, sender)
 
   switch (message.action) {
     case 'openSidePanel': {
-      const tabId = sender.tab?.id
-      await openSidePanelWithTabId(tabId)
-      const userId = await getUserId()
-      if (userId) {
-        const id = await saveNoteAndProcessSummary(message, userId)
-        return { noteId: id }
-      }
-      break
-    }
-
-    case 'saveContent': {
-      const userId = await getUserId()
-      if (userId) {
-        const id = await saveNote(message, userId)
-        return { noteId: id }
-      }
-      break
-    }
-
-    case 'createAnwserNote': {
-      const userId = await getUserId()
-      const note: {
-        content: string
-        title: string | null
-        type: string | null
-        parent_id: string
-      } = message.note
-
-      if (userId) {
-        console.log('note', note)
-        if (note.parent_id) {
-          await supabase
-            .from('notes')
-            .update({
-              summary: note.content,
-            })
-            .eq('id', note.parent_id)
-        } else {
-          await supabase.from('notes').insert({
-            title: `Explain ${note.title}`,
-            content: note.content,
-            user_id: userId,
-            parent_id: note.parent_id,
-          })
-        }
-      }
-      break
+      await openSidePanelWithTabId(sender.tab?.id)
+      const safeLink = isSafeHttpUrl(message.link) ? message.link : ''
+      const prompt = `Get key points from content: Title:${message.title},Link:${safeLink} content:${message.content}`
+      await Browser.storage.local.set({
+        sidePanelSummaryAtom: { ...message, link: safeLink, content: prompt },
+      })
+      return { ok: true }
     }
 
     case 'openSidePanelOnly': {
+      if (!isTrustedExtensionSender(sender)) return
       const tabId = sender.tab?.id
       if (tabId) {
         chrome.tabs.remove(tabId)
@@ -238,7 +188,15 @@ Browser.runtime.onMessage.addListener(async (message, sender, sendResponse) => {
     }
 
     case 'openMainApp': {
-      openAppPage({ agentId: message.agentId, botId: message.botId })
+      if (
+        isTrustedExtensionSender(sender) &&
+        isSafeRouteSegment(message.agentId) &&
+        isSafeRouteSegment(message.botId)
+      ) {
+        openAppPage({ agentId: message.agentId, botId: message.botId })
+      } else {
+        openAppPage()
+      }
       await chrome.sidePanel.setOptions({
         path: 'sidepanel.html',
         enabled: false,
@@ -254,52 +212,8 @@ Browser.runtime.onMessage.addListener(async (message, sender, sendResponse) => {
     case 'version': {
       return { version: '1.0' }
     }
-    case 'getUserId': {
-      return { userId: await getUserId() }
-    }
-    case 'generateLinkedInReply': {
-      // Handle the "Reply to this" action
-      const tabId = sender.tab?.id
-      await openSidePanelWithTabId(tabId)
-      const composeMessage: SidePanelMessageType = {
-        ...message,
-        subType: 'reply',
-        type: 'writing-assistant',
-        format: 'linkedin-comment',
-      }
-
-      Browser.storage.local.set({ sidePanelSummaryAtom: composeMessage })
-    }
-  }
-
-  if (message.target === 'background' && message.type === 'read-twitter-csrf-token') {
-    return readTwitterCsrfToken(message.data)
   }
 })
-
-async function saveNoteAndProcessSummary(message: any, userId: string) {
-  const prompt = `Get key points from content: Title:${message.title},Link:${message.link} content:${message.content}`
-  const noteId = await saveNote(message, userId)
-  Browser.storage.local.set({ sidePanelSummaryAtom: { ...message, noteId: noteId, content: prompt } })
-  return noteId
-}
-
-async function saveNote(message: any, userId: string) {
-  const { data: note } = await supabase
-    .from('notes')
-    .insert({
-      title: message.title,
-      content: message.content,
-      user_id: userId,
-      source_url: message.link,
-      description: message.description,
-      type: message.type,
-    })
-    .select('id')
-    .single()
-  console.log('note', note, message.type)
-  return note?.id
-}
 
 async function openSidePanelWithTabId(tabId: number | undefined) {
   if (tabId) {
@@ -317,6 +231,7 @@ async function openSidePanelWithTabId(tabId: number | undefined) {
 
 function openSidePanel() {
   chrome.tabs.query({ active: true, currentWindow: true }, async ([tab]) => {
+    if (!tab?.id) return
     chrome.sidePanel.setOptions({
       path: 'sidepanel.html',
       enabled: true,

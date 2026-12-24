@@ -1,5 +1,5 @@
 import type { TranscriptItem } from '../type'
-export const LAST_ITEM_TO_JUMP = 6
+const LAST_ITEM_TO_JUMP = 6
 export function findCurrentItem(transcriptHTML: TranscriptItem[], currTime: number, lastItemIndex?: number) {
   const currentIndex = transcriptHTML.findIndex((obj) => {
     const objTime = Number(obj.start)

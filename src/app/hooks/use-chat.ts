@@ -114,13 +114,10 @@ export function useChat(botId: BotId, agentId: string | null) {
         updateMessage(botMessageId, (message) => {
           message.error = error
         })
-        setChatState((draft) => {
-          draft.abortController = undefined
-          draft.generatingMessageId = ''
-        })
       }
 
       setChatState((draft) => {
+        if (draft.generatingMessageId !== botMessageId) return
         draft.abortController = undefined
         draft.generatingMessageId = ''
       })
@@ -152,6 +149,7 @@ export function useChat(botId: BotId, agentId: string | null) {
   }, [agentId, allAgents, chatState.isSetup, sendMessage, setChatState])
 
   const resetConversation = useCallback(() => {
+    chatState.abortController?.abort()
     chatState.bot.resetConversation()
     setChatState((draft) => {
       draft.abortController = undefined
@@ -160,7 +158,7 @@ export function useChat(botId: BotId, agentId: string | null) {
       draft.conversationId = uuid()
       draft.isSetup = false
     })
-  }, [chatState.bot, setChatState])
+  }, [chatState.abortController, chatState.bot, setChatState])
 
   const stopGenerating = useCallback(() => {
     chatState.abortController?.abort()

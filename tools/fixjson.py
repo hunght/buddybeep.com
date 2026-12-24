@@ -1,13 +1,13 @@
-# read JSON file at path /Users/owner/source/extentions/chathub/src/assets/prompts.de.json
+# read JSON file at src/assets/prompts.fr.json
 # and convert it to a dictionary key-value pair key is the agentId and value is the prompt
 #
 
 import json
-import os
-import sys
+from pathlib import Path
 
+ROOT = Path(__file__).resolve().parent.parent
 # File paths
-json_file_path = '/Users/owner/source/extentions/chathub/src/assets/prompts.fr.json'
+json_file_path = ROOT / 'src' / 'assets' / 'prompts.fr.json'
 #  example of the json file [   {
     #     "agentId": "historian",
     #     "name": "Historian"
@@ -22,7 +22,7 @@ with open(json_file_path, mode='r', encoding='utf-8') as jsonfile:
         data[row['agentId']] = row['name']
 
 # Write the data to a JSON file
-with open('/Users/owner/source/extentions/chathub/src/assets/prompts.es.json', mode='w', encoding='utf-8') as jsonfile:
+with open(ROOT / 'src' / 'assets' / 'prompts.es.json', mode='w', encoding='utf-8') as jsonfile:
     json.dump(data, jsonfile, indent=4)
 
 

@@ -42,12 +42,7 @@ export function pauseVideoToggle() {
   }
 }
 
-export function getTYEndTime(): number {
-  const videoEl: HTMLVideoElement = document.querySelector('#movie_player > div.html5-video-container > video')
-  return videoEl ? videoEl.duration : 0
-}
-
-export async function getTranscriptHTML(link: string): Promise<TranscriptItem[]> {
+async function getTranscriptHTML(link: string): Promise<TranscriptItem[]> {
   const rawTranscript = await getRawTranscript(link)
 
   const scriptObjArr = []

@@ -8,7 +8,7 @@
   position: absolute;
 
   background-color: #1b141d;
-  width: var(--buddy-beep-google-sidebar-width);
+  width: var(--buddy-beep-google-sidebar-width, 420px);
   height: 100vh;
 
   display: flex;
@@ -73,8 +73,8 @@
 #buddy-beep-overlay-hole {
   position: absolute;
   border: solid 4px green;
-
 }
+
 #buddy-beep-overlay-hole-selected {
   position: absolute;
   box-shadow: 0 0 0 99999px rgba(255, 255, 255, 0.3);
@@ -103,10 +103,155 @@ li:hover {
 }
 
 li.selected {
-  background-color: rgb(135, 29, 211); /* A light blue to indicate selection */
+  background-color: rgb(135, 29, 211);
 }
 
 p {
   margin-top: 20px;
   color: #61dafb;
+}
+
+/* Close button (top X) */
+.close-btn {
+  color: white;
+  font-weight: bold;
+  cursor: pointer;
+  transition: color 0.3s;
+  background: rgba(0, 0, 0, 0.5);
+  border: none;
+  position: absolute;
+  right: 0;
+  top: 0;
+  margin-right: 0.25rem;
+  border-radius: 9999px;
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  pointer-events: auto;
+  z-index: 10;
+  padding: 0;
+  line-height: 1;
+}
+
+.close-btn:hover {
+  color: rgb(255, 192, 203);
+}
+
+/* Close button (bottom) */
+.btn-close {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 6px 0;
+  background: transparent;
+  color: #aaa;
+  border: 1px solid #555;
+  border-radius: 4px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s;
+}
+
+.btn-close:hover {
+  color: white;
+  border-color: #999;
+}
+
+/* Button row */
+.button-row {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+  margin-top: 12px;
+  margin-bottom: 8px;
+}
+
+/* Save button */
+.btn-save {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 8px;
+  background-color: #4f46e5;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.btn-save:hover {
+  background-color: #4338ca;
+}
+
+/* Ask button */
+.btn-ask {
+  width: 100px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 8px;
+  background-color: white;
+  color: #4f46e5;
+  border: 1px solid #4f46e5;
+  border-radius: 4px;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background-color 0.2s, color 0.2s;
+}
+
+.btn-ask:hover {
+  background-color: #eef2ff;
+}
+
+/* Disabled state for buttons */
+.btn-disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.btn-disabled:hover {
+  background-color: inherit;
+}
+
+/* Tooltip */
+.tooltip-wrapper {
+  position: relative;
+}
+
+.tooltip-bubble {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  background-color: rgba(0, 0, 0, 0.8);
+  color: white;
+  padding: 5px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  max-width: 200px;
+  width: max-content;
+  word-wrap: break-word;
+  white-space: normal;
+  text-align: center;
+  z-index: 1000;
+}
+
+/* Title label */
+.title-label {
+  font-size: 12px;
+  margin-left: 5px;
+  color: white;
+}
+
+/* Selection hint */
+.selection-hint {
+  font-size: 13px;
+  color: red;
 }

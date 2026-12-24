@@ -35,7 +35,7 @@ const GuideModal: FC = () => {
       <Dialog title="🌟🌟🌟🌟🌟" open={open} onClose={() => setOpen(false)} className="rounded-2xl w-[600px]">
         <div className="flex flex-col items-center gap-4 py-6">
           <p className="font-semibold text-primary-text">{t('Enjoy BuddyBeep? Give us a 5-star rating!')}</p>
-          <a href={getUrl} target="_blank" rel="noreferrer">
+          <a href={getUrl} target="_blank" rel="noopener noreferrer">
             <Button text={t('Write review')} />
           </a>
         </div>

@@ -19,8 +19,9 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins,
+    define: { 'import.meta.env.LOCAL_CHAT': !!process.env.BUDDY_LOCAL_KEY },
     build: {
-      sourcemap: true,
+      sourcemap: mode !== 'production',
       rollupOptions: {
         input: ['app.html'],
       },

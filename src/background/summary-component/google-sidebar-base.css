@@ -1,19 +1,5 @@
-:root,
-#buddy-beep-google-sidebar:host {
-  --buddy-beep-google-sidebar-width: 420px;
-}
-
-body.buddy-beep-google-sidebar-show,
-body.buddy-beep-google-sidebar-show * {
-  max-width: calc(100vw - var(--buddy-beep-google-sidebar-width));
-}
-
-#buddy-beep-google-sidebar {
-  position: fixed;
-  z-index: 2147483645;
-  top: 0px;
-  right: 0px;
-}
-
-
-
+/*
+ * Host element positioning — applied via contentTest.tsx mount logic.
+ * This file is intentionally kept minimal to avoid leaking styles into
+ * the host page. All sidebar styles live in google-sidebar.css (shadow DOM).
+ */

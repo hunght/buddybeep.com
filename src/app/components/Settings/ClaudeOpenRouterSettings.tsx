@@ -16,7 +16,7 @@ const ClaudeOpenRouterSettings: FC<Props> = ({ userConfig, updateConfigValue }) 
       <div className="flex flex-col gap-1">
         <p className="font-medium text-sm">
           API Key (
-          <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer" className="underline">
+          <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer" className="underline">
             create key here
           </a>
           )

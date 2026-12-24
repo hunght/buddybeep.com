@@ -1,8 +1,5 @@
-import i18next from 'i18next'
-import { ofetch } from 'ofetch'
 import Browser from 'webextension-polyfill'
 import { BotId } from '~app/bots'
-import logger from '~utils/logger'
 
 export interface Prompt {
   agentId: string
@@ -11,39 +8,31 @@ export interface Prompt {
   prompt: string
 }
 
-export async function loadLocalPrompts() {
+export async function loadLocalPrompts(): Promise<Prompt[]> {
   const { prompts: value } = await Browser.storage.local.get('prompts')
-  return (value || []) as Prompt[]
+  return (Array.isArray(value) ? value : []) as Prompt[]
 }
 
-export async function saveLocalPrompt(prompt: Prompt) {
-  const prompts = await loadLocalPrompts()
-  let existed = false
-  for (const p of prompts) {
-    if (p.agentId === prompt.agentId) {
-      p.name = prompt.name
-      p.prompt = prompt.prompt
-      existed = true
-      break
-    }
-  }
-  if (!existed) {
-    prompts.unshift(prompt)
-  }
-  await Browser.storage.local.set({ prompts })
-  return existed
+export async function saveLocalPrompt(prompt: Prompt): Promise<Prompt[]> {
+  const existing = await loadLocalPrompts()
+  const next = [...existing.filter((item) => item.agentId !== prompt.agentId), prompt]
+  await Browser.storage.local.set({ prompts: next })
+  return next
 }
 
-export async function removeLocalPrompt(id: string) {
-  const prompts = await loadLocalPrompts()
-  await Browser.storage.local.set({ prompts: prompts.filter((p) => p.agentId !== id) })
+export async function updateLocalPrompt(
+  agentId: string,
+  updates: { name: string; prompt: string },
+): Promise<Prompt[]> {
+  const existing = await loadLocalPrompts()
+  const next = existing.map((item) => (item.agentId === agentId ? { ...item, ...updates } : item))
+  await Browser.storage.local.set({ prompts: next })
+  return next
 }
 
-export async function loadRemotePrompts() {
-  return ofetch<Prompt[]>('https://buddybeep.com/api/community-prompts', {
-    params: { language: i18next.language, languages: i18next.languages },
-  }).catch((err) => {
-    logger.error('[loadRemotePrompts] Failed to load remote prompts', err)
-    return []
-  })
+export async function removeLocalPrompt(agentId: string): Promise<Prompt[]> {
+  const existing = await loadLocalPrompts()
+  const next = existing.filter((item) => item.agentId !== agentId)
+  await Browser.storage.local.set({ prompts: next })
+  return next
 }

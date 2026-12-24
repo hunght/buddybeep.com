@@ -1,4 +1,5 @@
 import { UserConfig } from '~services/user-config'
+import { buildAzureOpenAIEndpoint } from '~utils/security'
 import { AbstractChatGPTApiBot } from '../chatgpt-api'
 import { ChatMessage } from '../chatgpt-api/types'
 
@@ -13,7 +14,10 @@ export class ChatGPTAzureApiBot extends AbstractChatGPTApiBot {
   }
 
   async fetchCompletionApi(messages: ChatMessage[], signal?: AbortSignal) {
-    const endpoint = `https://${this.config.azureOpenAIApiInstanceName}.openai.azure.com/openai/deployments/${this.config.azureOpenAIApiDeploymentName}/chat/completions?api-version=2023-03-15-preview`
+    const endpoint = buildAzureOpenAIEndpoint(
+      this.config.azureOpenAIApiInstanceName,
+      this.config.azureOpenAIApiDeploymentName,
+    )
     return fetch(endpoint, {
       method: 'POST',
       signal,

@@ -2,8 +2,7 @@ import { Suspense, useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BeatLoader } from 'react-spinners'
 import useSWR from 'swr'
-import { trackEvent } from '~app/plausible'
-import { Prompt } from '~services/prompts'
+import { loadLocalPrompts, Prompt, removeLocalPrompt, saveLocalPrompt, updateLocalPrompt } from '~services/prompts'
 import { uuid } from '~utils'
 import Button from '../Button'
 
@@ -11,78 +10,64 @@ import { BotId } from '~app/bots'
 import { PromptItem } from './PromptItem'
 import { PromptForm } from './PromptForm'
 import Sidebar from './Sidebar'
-import { agentsByCategoryAtom, categoryAtom, promptLibraryAtom } from '~app/state/agentAtom'
+import { agentsByCategoryAtom, categoryAtom, getAllAgentsAtom, promptLibraryAtom } from '~app/state/agentAtom'
 import { useAtom, useAtomValue } from 'jotai'
 import { SearchInput } from './SearchInput'
-import { getAllAgentsAtom } from '~app/state/agentAtom'
-import supabase from '~lib/supabase/client'
-import { useUser } from '~hooks/useUser'
-import { Database } from '~lib/supabase/schema'
 import { MyPromptItem } from './MyPromptItem'
-type PromptDB = Database['public']['Tables']['prompts']['Row']
 
 function CommunityPrompts(props: {
   insertPrompt: ({ botId, agentId }: { botId: BotId; agentId: string | null }) => void
 }) {
   const { t } = useTranslation()
   const [formData, setFormData] = useState<Prompt | null>(null)
-  const { user, loading: userLoading } = useUser()
   const [, setPromptLibrary] = useAtom(promptLibraryAtom)
-  // Use SWR to fetch user prompts
-  const { data: userPrompts, mutate } = useSWR<PromptDB[]>(user ? 'user-prompts' : null, async () => {
-    const { data } = await supabase
-      .from('prompts')
-      .select('*')
-      .eq('user_id', user?.id ?? '')
-    if (data) {
+
+  const syncPromptLibrary = useCallback(
+    (prompts: Prompt[]) => {
       setPromptLibrary(
         Object.fromEntries(
-          data.map((prompt) => [
-            prompt.id,
-            { agentId: prompt.id, name: prompt.name, prompt: prompt.prompt, avatar: null },
+          prompts.map((prompt) => [
+            prompt.agentId,
+            { agentId: prompt.agentId, name: prompt.name, prompt: prompt.prompt, avatar: null },
           ]),
         ),
       )
-    }
-    return data ?? []
+    },
+    [setPromptLibrary],
+  )
+
+  const { data: userPrompts, mutate } = useSWR<Prompt[]>('local-prompts', async () => {
+    const prompts = await loadLocalPrompts()
+    syncPromptLibrary(prompts)
+    return prompts
   })
 
-  const clonePrompt = useCallback(
-    async ({ name, prompt, botId }: { name: string; prompt: string; botId: string }) => {
-      if (user) {
-        try {
-          await supabase.from('prompts').insert({ name, prompt, user_id: user.id, bot_id: botId })
-          mutate() // Trigger a re-fetch of user prompts
-          setFormData(null)
-          trackEvent('save_custom_prompt')
-        } catch (error) {
-          console.error('Error saving user prompt:', error)
-        }
-      }
+  const savePrompt = useCallback(
+    async ({ agentId, name, prompt, botId }: { agentId?: string; name: string; prompt: string; botId: BotId }) => {
+      const next = await saveLocalPrompt({ agentId: agentId || uuid(), name, prompt, botId })
+      syncPromptLibrary(next)
+      await mutate(next, false)
+      setFormData(null)
     },
-    [user, mutate],
+    [mutate, syncPromptLibrary],
   )
+
   const editPrompt = useCallback(
     async (id: string, name: string, prompt: string) => {
-      await supabase.from('prompts').update({ name, prompt }).eq('id', id)
-      mutate()
+      const next = await updateLocalPrompt(id, { name, prompt })
+      syncPromptLibrary(next)
+      await mutate(next, false)
     },
-    [mutate],
+    [mutate, syncPromptLibrary],
   )
 
   const removePrompt = useCallback(
     async (id: string) => {
-      if (user) {
-        try {
-          await supabase.from('prompts').delete().eq('id', id)
-          mutate() // Trigger a re-fetch of user prompts
-          trackEvent('remove_custom_prompt')
-        } catch (error) {
-          console.error('Error removing user prompt:', error)
-        }
-      }
+      const next = await removeLocalPrompt(id)
+      syncPromptLibrary(next)
+      await mutate(next, false)
     },
-    [user, mutate],
+    [mutate, syncPromptLibrary],
   )
 
   const create = useCallback(() => {
@@ -97,60 +82,40 @@ function CommunityPrompts(props: {
     return (
       <div>
         <h2 className="text-2xl font-bold text-primary-text mb-3">{t('My Prompts')}</h2>
-        {!userLoading && (
-          <>
-            {user ? (
-              <>
-                {!userPrompts ? (
-                  <BeatLoader size={10} color="rgb(var(--primary-text))" />
-                ) : userPrompts.length ? (
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 pt-2">
-                    {userPrompts.map((prompt) => (
-                      <MyPromptItem
-                        key={prompt.id}
-                        id={prompt.id}
-                        title={prompt.name ?? ''}
-                        prompt={prompt.prompt ?? ''}
-                        insertPrompt={props.insertPrompt}
-                        clonePrompt={(botId: BotId) =>
-                          clonePrompt({ name: prompt.name ?? '', prompt: prompt.prompt ?? '', botId })
-                        }
-                        remove={() => removePrompt(prompt.id)}
-                        edit={editPrompt}
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <div className="relative block w-full rounded-lg border-2 border-dashed border-gray-300 p-3 text-center text-sm mt-5 text-primary-text">
-                    You have no custom prompts.
-                  </div>
-                )}
-                <div className="mt-5">
-                  {formData ? (
-                    <PromptForm initialData={formData} onSubmit={clonePrompt} onClose={() => setFormData(null)} />
-                  ) : (
-                    <Button text={t('Create new prompt')} size="small" onClick={create} />
-                  )}
-                </div>
-              </>
-            ) : (
-              <div className="relative block w-full rounded-lg border-2 border-dashed border-gray-300 p-3 text-center text-sm mt-5 text-primary-text">
-                <p>Login to create and manage custom prompts.</p>
-                <Button
-                  text={t('Login')}
-                  size="small"
-                  onClick={async () => {
-                    console.log('clicked')
-                    const response = await chrome.runtime.sendMessage({ action: 'getSession' })
-                    console.log(response)
-                    await supabase.auth.setSession(response)
-                  }}
-                  className="mt-3"
-                />
-              </div>
-            )}
-          </>
+        <p className="text-xs opacity-70 mb-3 text-primary-text">
+          Stored locally in your browser. No account or cloud sync required.
+        </p>
+        {!userPrompts ? (
+          <BeatLoader size={10} color="rgb(var(--primary-text))" />
+        ) : userPrompts.length ? (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 pt-2">
+            {userPrompts.map((prompt) => (
+              <MyPromptItem
+                key={prompt.agentId}
+                id={prompt.agentId}
+                title={prompt.name ?? ''}
+                prompt={prompt.prompt ?? ''}
+                insertPrompt={props.insertPrompt}
+                clonePrompt={(botId: BotId) =>
+                  savePrompt({ agentId: uuid(), name: prompt.name ?? '', prompt: prompt.prompt ?? '', botId })
+                }
+                remove={() => removePrompt(prompt.agentId)}
+                edit={editPrompt}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="relative block w-full rounded-lg border-2 border-dashed border-gray-300 p-3 text-center text-sm mt-5 text-primary-text">
+            You have no custom prompts.
+          </div>
         )}
+        <div className="mt-5">
+          {formData ? (
+            <PromptForm initialData={formData} onSubmit={savePrompt} onClose={() => setFormData(null)} />
+          ) : (
+            <Button text={t('Create new prompt')} size="small" onClick={create} />
+          )}
+        </div>
       </div>
     )
   }
@@ -188,8 +153,6 @@ function CommunityPrompts(props: {
               </>
             )}
           </div>
-          {/* search bar */}
-
           <SearchInput />
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 pt-2">
@@ -201,7 +164,7 @@ function CommunityPrompts(props: {
               prompt={prompt.prompt}
               insertPrompt={props.insertPrompt}
               clonePrompt={async (botId: BotId) => {
-                await clonePrompt({ ...prompt, botId })
+                await savePrompt({ agentId: uuid(), name: prompt.name, prompt: prompt.prompt, botId })
                 setCategory({ category: 'My Prompts', subcategory: null })
               }}
             />
@@ -210,6 +173,7 @@ function CommunityPrompts(props: {
       </div>
     )
   }
+
   return (
     <>
       <div className="flex flex-row justify-between">
@@ -225,7 +189,7 @@ function CommunityPrompts(props: {
             prompt={prompt.prompt}
             insertPrompt={props.insertPrompt}
             clonePrompt={(botId: BotId) => {
-              clonePrompt({ name: prompt.name ?? '', prompt: prompt.prompt ?? '', botId })
+              savePrompt({ agentId: uuid(), name: prompt.name ?? '', prompt: prompt.prompt ?? '', botId })
             }}
           />
         ))}
@@ -235,13 +199,18 @@ function CommunityPrompts(props: {
         <a
           href="https://github.com/buddybeep-dev/community-prompts"
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
           className="underline"
         >
           GitHub
         </a>{' '}
         or{' '}
-        <a href="https://openprompt.co/?utm_source=buddybeep" target="_blank" rel="noreferrer" className="underline">
+        <a
+          href="https://openprompt.co/?utm_source=buddybeep"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline"
+        >
           OpenPrompt
         </a>
       </span>
@@ -255,7 +224,6 @@ const PromptLibrary = (props: {
   const insertPrompt = useCallback(
     ({ botId, agentId }: { botId: BotId; agentId: string | null }) => {
       props.insertPrompt({ botId, agentId })
-      trackEvent('use_prompt')
     },
     [props],
   )

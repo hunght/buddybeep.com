@@ -18,7 +18,7 @@ const shadowRoot = root.attachShadow({ mode: 'open' })
 
 /** Inject styles into shadow dom */
 const styleElement = document.createElement('style')
-styleElement.innerHTML = injectedStyle
+styleElement.textContent = injectedStyle
 shadowRoot.appendChild(styleElement)
 
 /**
