@@ -7,7 +7,13 @@
     "preinstall": "corepack enable",
     "dev": "vite",
     "build": "sh tools/build.sh",
-    "clear-cache": "rm -rf node_modules/.vite"
+    "clear-cache": "rm -rf node_modules/.vite",
+    "verify": "node --experimental-strip-types tools/verify/run.mjs all",
+    "verify:unit": "node --experimental-strip-types tools/verify/run.mjs unit",
+    "verify:ui": "node --experimental-strip-types tools/verify/run.mjs ui",
+    "verify:setup": "node --experimental-strip-types tools/verify/setup.mjs",
+    "verify:live": "node --experimental-strip-types tools/verify/run.mjs live",
+    "verify:visual": "node --experimental-strip-types tools/verify/run.mjs visual"
   },
   "dependencies": {
     "@epic-web/cachified": "^4.0.0",
@@ -90,6 +96,9 @@
     "eslint-plugin-react": "^7.33.2",
     "eslint-plugin-react-hooks": "^4.6.0",
     "knip": "^5.85.0",
+    "pixelmatch": "7.1.0",
+    "playwright": "1.58.0",
+    "pngjs": "7.0.0",
     "postcss": "^8.4.32",
     "postcss-import": "^15.1.0",
     "postcss-nesting": "^12.0.2",

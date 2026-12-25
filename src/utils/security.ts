@@ -40,3 +40,20 @@ export function sanitizeHref(href?: string): string | undefined {
   }
   return undefined
 }
+
+export function sanitizeImageSrc(src?: string): string | undefined {
+  if (!src) return undefined
+  const trimmed = src.trim()
+  if (/^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml)[;,]/i.test(trimmed)) {
+    return trimmed
+  }
+  try {
+    const url = new URL(trimmed)
+    if (url.protocol === 'https:') {
+      return trimmed
+    }
+  } catch {
+    return undefined
+  }
+  return undefined
+}

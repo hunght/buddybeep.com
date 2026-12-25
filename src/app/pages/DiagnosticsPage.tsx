@@ -5,7 +5,7 @@ import { Check, formatReport, Result, stages, testWebChat } from '~app/bots/brow
 import { CHATBOTS } from '~app/consts'
 import PagePanel from '../components/Page'
 
-const providers: WebProvider[] = ['chatgptWeb', 'claudeWeb', 'grok']
+const providers: WebProvider[] = ['gemini', 'chatgptWeb', 'claudeWeb', 'grok']
 const checks = Object.keys(stages) as Check[]
 const icons = { Running: FiLoader, Passed: FiCheckCircle, Failed: FiXCircle, Cancelled: FiMinusCircle }
 const colors = {

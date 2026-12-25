@@ -1,9 +1,9 @@
 {
   "appName": {
-    "message": "BuddyBeep: Dein KI-Erkundungsgefährte"
+    "message": "BuddyBeep: KI-Battle-Arena & Multi-KI-Seitenleiste"
   },
   "appDesc": {
-    "message": "Verbessern Sie das Web-Browsing mit KI-Zusammenfassungen, Video-Einblicken, Prompt-Bibliothek, anpassbaren Fragen und Live-KI-Chat."
+    "message": "Chatte mit 2–4 KIs im Gruppenchat oder vergleiche ChatGPT, Claude, Gemini & Grok in 7 KI-Battle-Modi & Bild-Arena. Ohne Login."
   },
   "save_and_ask": {
     "message": "Speichern & Fragen"

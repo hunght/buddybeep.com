@@ -1,41 +1,90 @@
-import React, { FC, useMemo } from 'react'
-import logo from '~/assets/logo-128.png'
-import { FaArrowRightLong } from 'react-icons/fa6'
-import { useTranslation } from 'react-i18next'
+import { FC } from 'react'
+import { FiCamera, FiFileText, FiVideo } from 'react-icons/fi'
+import { ActiveTabMeta } from '~app/utils/tab-context'
 
-export const NoMessage: FC<{ onClick: (prompt: string) => void }> = ({ onClick }) => {
-  const { t } = useTranslation()
-  const textArrays = useMemo(
-    () => [
-      t('Tell me something about the Big Bang so that I can explain it to my 5-year-old child'),
-      t("Please provide me with 10 gift ideas for my friend's birthday"),
-      t('Generate five catchy titles for my writing about the use case of ChatGPT'),
-    ],
-    [t],
-  )
+interface Props {
+  onClick: (prompt: string) => void
+  tabMeta?: ActiveTabMeta | null
+  onSummarizeActiveTab?: () => void
+  onScreenshotExplain?: () => void
+  onOpenSlashPrompts?: () => void
+}
+
+export const NoMessage: FC<Props> = ({
+  onClick,
+  tabMeta,
+  onSummarizeActiveTab,
+  onScreenshotExplain,
+  onOpenSlashPrompts,
+}) => {
+  const isYouTube = Boolean(tabMeta?.isYouTube)
+  const summarizeLabel = isYouTube ? 'Summarize this video' : 'Summarize current page'
+  const summarizeSub = tabMeta?.title
+    ? tabMeta.title
+    : isYouTube
+      ? 'Grab transcript on demand with @youtube'
+      : 'Attach article text on demand with @page'
+
   return (
-    <div className="  self-center rounded-xl mt-auto mb-auto  flex justify-center items-center shadow-xl  ">
-      <div className="bg-gray-50 p-6 rounded-lg dark:bg-gray-800">
-        <div className="flex flex-col items-center">
-          <div className="mb-4">
-            {/* Replace with your actual logo */}
-            <img src={logo} alt="Logo" className="w-20 h-20" />
-          </div>
-          <h1 className="text-2xl font-bold mb-6">{t('How can I assist you today?')}</h1>
+    <div className="my-auto py-6 px-2 flex flex-col gap-3 w-full max-w-md mx-auto">
+      <div className="px-1">
+        <h1 className="text-[17px] font-semibold text-primary-text tracking-tight">Ready beside your tab</h1>
+        <p className="text-xs text-secondary-text mt-1 leading-relaxed">
+          Zero login · Local storage only · Page context is attached only when you ask.
+        </p>
+      </div>
 
-          {textArrays.map((text, index) => (
-            <div key={index} className="w-full border-b-2 mb-4 ">
-              <button
-                onClick={() => {
-                  onClick(text)
-                }}
-                className="text-left w-full py-2 focus:outline-none hover:bg-gray-200 dark:hover:bg-primary-blue transition-colors flex flex-row justify-center items-center px-1"
-              >
-                {text} <FaArrowRightLong />
-              </button>
-            </div>
-          ))}
-        </div>
+      <div className="flex flex-col gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            if (onSummarizeActiveTab) onSummarizeActiveTab()
+            else onClick('Summarize the key takeaways concisely in bullet points.')
+          }}
+          className="flex items-start gap-3 w-full text-left px-3 py-2.5 rounded-xl border border-primary-border bg-white/70 dark:bg-white/[0.03] hover:bg-secondary transition-colors"
+        >
+          <span className="mt-0.5 text-primary-text opacity-75 shrink-0">
+            {isYouTube ? <FiVideo size={16} /> : <FiFileText size={16} />}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[13px] font-medium text-primary-text">{summarizeLabel}</span>
+            <span className="block text-[11px] text-secondary-text truncate">{summarizeSub}</span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (onScreenshotExplain) onScreenshotExplain()
+            else onClick('Explain what is shown in this screenshot concisely.')
+          }}
+          className="flex items-start gap-3 w-full text-left px-3 py-2.5 rounded-xl border border-primary-border bg-white/70 dark:bg-white/[0.03] hover:bg-secondary transition-colors"
+        >
+          <span className="mt-0.5 text-primary-text opacity-75 shrink-0">
+            <FiCamera size={16} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[13px] font-medium text-primary-text">Capture &amp; explain screenshot</span>
+            <span className="block text-[11px] text-secondary-text">Visible tab snapshot sent only to this model</span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (onOpenSlashPrompts) onOpenSlashPrompts()
+            else onClick('/tldr')
+          }}
+          className="flex items-start gap-3 w-full text-left px-3 py-2.5 rounded-xl border border-primary-border bg-white/70 dark:bg-white/[0.03] hover:bg-secondary transition-colors"
+        >
+          <span className="mt-0.5 text-primary-text opacity-75 shrink-0 w-4 text-center font-mono font-bold text-sm leading-none">
+            /
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[13px] font-medium text-primary-text">Run a saved /prompt</span>
+            <span className="block text-[11px] text-secondary-text">Try /tldr, /explain, /rewrite, or your own</span>
+          </span>
+        </button>
       </div>
     </div>
   )

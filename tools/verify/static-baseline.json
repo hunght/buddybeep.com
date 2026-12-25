@@ -1,0 +1,15 @@
+{
+  "tsc": [
+    "src/app/bots/local-chat.ts TS2339 53bb982561697028"
+  ],
+  "eslint": [
+    "src/app/bots/abstract-bot.ts @typescript-eslint/no-unused-vars da950a31881f2b8b",
+    "src/app/components/Markdown/index.tsx @typescript-eslint/no-unused-vars 33d4ea088b1ef1c6",
+    "src/app/components/Markdown/index.tsx @typescript-eslint/no-unused-vars 9c751e5f807ab597",
+    "src/utils/logger.ts @typescript-eslint/no-explicit-any 18e0d17e17c2bd18",
+    "src/utils/logger.ts @typescript-eslint/no-explicit-any 36feedcb5b90e113",
+    "src/utils/logger.ts @typescript-eslint/no-explicit-any 4cef0b2fb9eb5e2c",
+    "src/utils/logger.ts @typescript-eslint/no-explicit-any 873b8707febef8ba",
+    "src/utils/logger.ts @typescript-eslint/no-explicit-any fed5b2754274eee3"
+  ]
+}

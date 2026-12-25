@@ -4,8 +4,14 @@ import { ChatError, ErrorCode } from '~utils/errors'
 import logger from '~utils/logger'
 import { streamAsyncIterable } from '~utils/stream-async-iterable'
 
+export interface OutputImage {
+  src: string
+  alt?: string
+}
+
 export type AnwserPayload = {
   text: string
+  images?: OutputImage[]
 }
 
 export type Event =

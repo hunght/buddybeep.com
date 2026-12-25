@@ -1,9 +1,9 @@
 {
   "appName": {
-    "message": "BuddyBeep: Seu Companheiro de Exploração AI"
+    "message": "BuddyBeep: Arena de Batalha IA e Painel Multi-IA"
   },
   "appDesc": {
-    "message": "Melhore a navegação com resumos de IA, análises de vídeo, perguntas personalizadas e chat ao vivo com IA."
+    "message": "Converse com 2–4 IAs em Grupo ou compare ChatGPT, Claude, Gemini e Grok em 7 modos de batalha IA e arena de imagens. Sem login."
   },
   "Ask": {
     "message": "Perguntar"

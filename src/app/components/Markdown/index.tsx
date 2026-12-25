@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 
 import { cx } from '~/utils'
-import { sanitizeHref } from '~utils/security'
+import { sanitizeHref, sanitizeImageSrc } from '~utils/security'
 import 'github-markdown-css'
 import { FC, ReactNode, useEffect, useMemo, useState } from 'react'
 import { CopyToClipboard } from 'react-copy-to-clipboard'
@@ -59,6 +59,17 @@ const Markdown: FC<{ children: string }> = ({ children }) => {
             <Tooltip content={props.title}>
               <a {...props} href={href} rel="noopener noreferrer" title={undefined} />
             </Tooltip>
+          )
+        },
+        img: ({ src, alt }) => {
+          const safeSrc = sanitizeImageSrc(src)
+          if (!safeSrc) return null
+          return (
+            <img
+              src={safeSrc}
+              alt={alt || 'Generated image'}
+              className="rounded-xl max-h-[420px] object-contain border border-primary-border my-2"
+            />
           )
         },
         code: ({ node, inline, className, children, ...props }) => {

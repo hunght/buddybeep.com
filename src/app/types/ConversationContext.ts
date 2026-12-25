@@ -1,6 +1,7 @@
-import { fetchRequestParams } from '~app/bots/gemini/api'
-
 export interface ConversationContext {
-  requestParams: Awaited<ReturnType<typeof fetchRequestParams>>
+  requestParams: {
+    atValue: string
+    blValue?: string
+  }
   contextIds: [string, string, string]
 }

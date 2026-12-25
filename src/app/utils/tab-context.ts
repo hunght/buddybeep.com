@@ -1,4 +1,4 @@
-import { getLangOptionsWithLink, getRawTranscript } from '~content-script/youtube-caption/helper/transcript'
+import { getYouTubeVideoId, parseCaptionXml } from './youtube-transcript'
 
 export interface GrabbedTabContext {
   kind: 'page' | 'youtube'
@@ -7,37 +7,72 @@ export interface GrabbedTabContext {
   text: string
 }
 
+export interface ActiveTabMeta {
+  title: string
+  url: string
+  isYouTube: boolean
+}
+
 const MAX_PAGE_CHARS = 12000
 const MAX_TRANSCRIPT_CHARS = 16000
 
-function getYouTubeVideoId(rawUrl: string): string | null {
+export async function getActiveTabMeta(): Promise<ActiveTabMeta | null> {
   try {
-    const url = new URL(rawUrl)
-    if (url.hostname === 'youtube.com' || url.hostname.endsWith('.youtube.com')) {
-      if (url.pathname === '/watch') return url.searchParams.get('v')
-    }
-    if (url.hostname === 'youtu.be') {
-      const id = url.pathname.slice(1).split('/')[0]
-      return id || null
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+    if (!tab?.url || !/^https?:\/\//i.test(tab.url)) return null
+    return {
+      title: tab.title || tab.url,
+      url: tab.url,
+      isYouTube: Boolean(getYouTubeVideoId(tab.url)),
     }
   } catch {
     return null
   }
-  return null
 }
 
-export async function grabActiveTabContext(): Promise<GrabbedTabContext | null> {
+export async function grabActiveTabContext(preferredKind?: 'page' | 'youtube'): Promise<GrabbedTabContext | null> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
   if (!tab?.id || !tab.url || !/^https?:\/\//i.test(tab.url)) {
     return null
   }
 
   const videoId = getYouTubeVideoId(tab.url)
-  if (videoId) {
-    const options = await getLangOptionsWithLink(videoId)
-    if (options?.length) {
-      const items = await getRawTranscript(options[0].link)
-      const transcript = items.map((item) => item.text).join(' ').trim()
+  if (videoId && preferredKind !== 'page') {
+    const [frame] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: (async () => {
+        try {
+          const w = window as unknown as {
+            ytInitialPlayerResponse?: {
+              captions?: {
+                playerCaptionsTracklistRenderer?: {
+                  captionTracks?: { baseUrl?: string; languageCode?: string; name?: { simpleText?: string } }[]
+                }
+              }
+            }
+          }
+          const tracks = w.ytInitialPlayerResponse?.captions?.playerCaptionsTracklistRenderer?.captionTracks
+          if (!tracks?.length) return ''
+          const preferred =
+            tracks.find((tr) => tr.languageCode === 'en') ||
+            tracks.find((tr) => tr.name?.simpleText?.includes('English')) ||
+            tracks[0]
+          if (!preferred?.baseUrl) return ''
+          const u = new URL(preferred.baseUrl)
+          if (u.protocol !== 'https:' || !(u.hostname === 'youtube.com' || u.hostname.endsWith('.youtube.com'))) {
+            return ''
+          }
+          const resp = await fetch(u.toString())
+          return resp.ok ? await resp.text() : ''
+        } catch {
+          return ''
+        }
+      }) as (...args: unknown[]) => void,
+    })
+
+    const xml = frame?.result as string | undefined
+    if (xml) {
+      const transcript = parseCaptionXml(xml)
       if (transcript) {
         return {
           kind: 'youtube',
@@ -49,19 +84,16 @@ export async function grabActiveTabContext(): Promise<GrabbedTabContext | null> 
     }
   }
 
-  const results = await chrome.scripting.executeScript({
+  const [frame] = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
-    func: (limit: number) => {
-      const target =
-        document.querySelector('article') ||
-        document.querySelector('main') ||
-        document.body
+    func: ((limit: number) => {
+      const target = document.querySelector('article') || document.querySelector('main') || document.body
       return (target?.innerText || '').trim().slice(0, limit)
-    },
+    }) as (...args: unknown[]) => void,
     args: [MAX_PAGE_CHARS],
   })
 
-  const text = results?.[0]?.result
+  const text = frame?.result as string | undefined
   if (!text) return null
   return {
     kind: 'page',
@@ -72,7 +104,7 @@ export async function grabActiveTabContext(): Promise<GrabbedTabContext | null> 
 }
 
 export async function captureActiveTabScreenshot(): Promise<File> {
-  const dataUrl = await chrome.tabs.captureVisibleTab({ format: 'png' })
+  const dataUrl = await chrome.tabs.captureVisibleTab(chrome.windows.WINDOW_ID_CURRENT, { format: 'png' })
   const response = await fetch(dataUrl)
   const blob = await response.blob()
   return new File([blob], `tab-screenshot-${Date.now()}.png`, { type: 'image/png' })

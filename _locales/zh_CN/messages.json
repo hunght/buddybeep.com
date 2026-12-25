@@ -1,9 +1,9 @@
 {
   "appName": {
-    "message": "BuddyBeep：您的AI探索伙伴"
+    "message": "BuddyBeep：AI 对战竞技场与多 AI 侧边栏"
   },
   "appDesc": {
-    "message": "通过AI摘要、视频洞察、提示库、自定义问题和实时AI聊天增强网页浏览体验。"
+    "message": "2–4 个 AI 群聊协作，或并排对战 ChatGPT、Claude、Gemini 与 Grok（7 种对战模式与图像对决）。免登录，纯本地隐私。"
   },
   "save_and_ask": {
     "message": "保存并提问"

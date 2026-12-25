@@ -1,9 +1,9 @@
 {
   "appName": {
-    "message": "BuddyBeep: Teman Penjelajahan AI Anda"
+    "message": "BuddyBeep: Arena Duel AI & Panel Samping Multi-AI"
   },
   "appDesc": {
-    "message": "Tingkatkan browsing web dengan ringkasan AI, wawasan video, pertanyaan kustom, dan obrolan AI langsung."
+    "message": "Chat dengan 2–4 AI di Grup atau adu ChatGPT, Claude, Gemini & Grok dalam 7 mode duel AI & arena gambar. 100% lokal, tanpa login."
   },
   "Ask": {
     "message": "Tanya"

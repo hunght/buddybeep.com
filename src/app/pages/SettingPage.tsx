@@ -1,55 +1,70 @@
 import { motion } from 'framer-motion'
-import { FC, PropsWithChildren, useCallback, useEffect, useState } from 'react'
+import { debounce } from 'lodash-es'
+import { FC, useCallback, useEffect, useState } from 'react'
 import toast, { Toaster } from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
+import { FiChevronDown, FiDownload, FiShield, FiTrash2 } from 'react-icons/fi'
 import Browser from 'webextension-polyfill'
 
 import { Input } from '~app/components/Input'
-import RadioGroup from '~app/components/RadioGroup'
+import PagePanel from '~app/components/Page'
 import Blockquote from '~app/components/Settings/Blockquote'
-
-import ClaudeAPISettings from '~app/components/Settings/ClaudeAPISettings'
-import ClaudeOpenRouterSettings from '~app/components/Settings/ClaudeOpenRouterSettings'
-import ClaudeWebappSettings from '~app/components/Settings/ClaudeWebappSettings'
 import EnabledBotsSettings from '~app/components/Settings/EnabledBotsSettings'
+import McpServersSettings from '~app/components/Settings/McpServersSettings'
 import ShortcutPanel from '~app/components/Settings/ShortcutPanel'
-
-import { debounce } from 'lodash-es'
-
-import { ClaudeMode, UserConfig, getUserConfig, updateUserConfig } from '~services/user-config'
-import { getVersion } from '~utils'
-import { isAllowedApiHost } from '~utils/security'
-import PagePanel from '../components/Page'
 import ThemeSettingModal from '~app/components/ThemeSettingModal'
-import { LanguageSelection } from './LanguageSelection'
+import DiagnosticsPage from '~app/pages/DiagnosticsPage'
+import { getGrantedOrigins, revokeOriginPermission } from '~app/utils/permissions'
+import { exportLocalDataJson, wipeAllLocalData } from '~services/prompts'
+import { getUserConfig, updateUserConfig, UserConfig } from '~services/user-config'
+import { getVersion } from '~utils'
 import logger from '~utils/logger'
+import { isAllowedApiHost } from '~utils/security'
+import { cx } from '~/utils'
+import { LanguageSelection } from './LanguageSelection'
 
-const ChatBotSettingPanel: FC<PropsWithChildren<{ title: string }>> = (props) => {
-  return (
-    <div className="flex flex-col gap-1 border border-primary-border px-5 py-4 rounded-lg shadow-sm">
-      <p className="font-bold text-md">{props.title}</p>
-      {props.children}
-    </div>
-  )
-}
+type SettingsTab = 'models' | 'mcp' | 'privacy' | 'diagnostics'
+
+const CollapsibleCard: FC<{ title: string; subtitle: string; children: React.ReactNode }> = ({
+  title,
+  subtitle,
+  children,
+}) => (
+  <details className="group border border-primary-border rounded-xl bg-white/70 dark:bg-white/[0.03] overflow-hidden">
+    <summary className="px-5 py-3.5 cursor-pointer list-none flex items-center justify-between gap-2 select-none hover:bg-secondary/50">
+      <div>
+        <p className="font-semibold text-sm text-primary-text">{title}</p>
+        <p className="text-xs text-secondary-text">{subtitle}</p>
+      </div>
+      <FiChevronDown
+        size={16}
+        className="text-secondary-text shrink-0 group-open:rotate-180 transition-transform"
+      />
+    </summary>
+    <div className="px-5 pb-4 pt-2 border-t border-primary-border">{children}</div>
+  </details>
+)
 
 function SettingPage() {
   const { t } = useTranslation()
+  const [tab, setTab] = useState<SettingsTab>('models')
   const [userConfig, setUserConfig] = useState<UserConfig | undefined>(undefined)
-  const [transcriptWidgetVisible, setTranscriptWidgetVisible] = useState(false)
+  const [grantedOrigins, setGrantedOrigins] = useState<string[]>([])
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
 
-  useEffect(() => {
-    getUserConfig().then((config) => setUserConfig(config))
-    chrome.storage.sync.get(['transcriptWidgetVisible'], (result) => {
-      setTranscriptWidgetVisible(result.transcriptWidgetVisible === true)
-    })
+  const refreshPermissions = useCallback(async () => {
+    setGrantedOrigins(await getGrantedOrigins())
   }, [])
+
+  useEffect(() => {
+    void getUserConfig().then((config) => setUserConfig(config))
+    void refreshPermissions()
+  }, [refreshPermissions])
 
   const save = useCallback(async (config: UserConfig) => {
     setSaving(true)
-    let apiHost = config.openaiApiHost
+    let apiHost: string | undefined = config.openaiApiHost
     if (apiHost) {
       apiHost = apiHost.replace(/\/$/, '')
       if (!apiHost.startsWith('http')) {
@@ -68,17 +83,7 @@ function SettingPage() {
     } else {
       apiHost = undefined
     }
-    let ollamaHost = config.ollamaHost?.trim()
-    if (ollamaHost) {
-      ollamaHost = ollamaHost.replace(/\/$/, '')
-      if (!isAllowedApiHost(ollamaHost)) {
-        toast.error('Invalid Ollama host. Use http://localhost, 127.0.0.1, [::1], or an HTTPS URL.')
-        ollamaHost = 'http://localhost:11434'
-      }
-    } else {
-      ollamaHost = 'http://localhost:11434'
-    }
-    await updateUserConfig({ ...config, openaiApiHost: apiHost, ollamaHost })
+    await updateUserConfig({ ...config, openaiApiHost: apiHost })
     setSaving(false)
     setDirty(false)
     toast.success('Saved')
@@ -86,7 +91,7 @@ function SettingPage() {
 
   const debouncedSave = useCallback(
     debounce((config: UserConfig) => {
-      save(config)
+      void save(config)
     }, 800),
     [save],
   )
@@ -103,124 +108,183 @@ function SettingPage() {
     [debouncedSave],
   )
 
-  const handleTranscriptWidgetToggle = useCallback((isVisible: boolean) => {
-    setTranscriptWidgetVisible(isVisible)
-    chrome.storage.sync.set({ transcriptWidgetVisible: isVisible })
-    toast.success('Saved')
+  const handleExportData = useCallback(async () => {
+    const json = await exportLocalDataJson()
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `buddybeep-local-backup-${new Date().toISOString().slice(0, 10)}.json`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    toast.success('Exported local backup')
   }, [])
 
-  if (!userConfig) {
-    return null
-  }
+  const handleWipeData = useCallback(async () => {
+    if (!window.confirm('Wipe all BuddyBeep local settings, custom prompts, and chat history?')) return
+    await wipeAllLocalData()
+    toast.success('Local storage cleared')
+    window.location.reload()
+  }, [])
+
+  if (!userConfig) return null
 
   return (
     <PagePanel title={`${t('Settings')} (v${getVersion()})`}>
-      <div className="flex flex-col gap-5 mt-3 mb-10 px-10">
-        <div className="flex flex-col gap-2 max-w-[700px]">
-          <p className="font-bold text-lg">{t('Chatbots')}</p>
-          {import.meta.env.LOCAL_CHAT && (
-            <p className="text-sm">
-              Claude Code and ChatGPT (Codex) use your Mac’s signed-in command-line apps.
-              They receive your message, any included page text and up to five recent exchanges.
-            </p>
-          )}
-          <p className="text-sm">
-            ChatGPT (Web), Claude (Web) and Grok each open a separate tab using your signed-in browser account.
-            Keep the tab open for follow-ups. Messages may appear in your history on that site.
-          </p>
-          <EnabledBotsSettings userConfig={userConfig} updateConfigValue={updateConfigValue} />
+      <div className="flex flex-col gap-5 px-8 py-5 max-w-3xl">
+        {/* Tabs */}
+        <div role="tablist" aria-label="Settings sections" className="inline-flex rounded-xl bg-secondary p-1 w-fit">
+          {([
+            ['models', 'Models'],
+            ['mcp', 'MCP Servers'],
+            ['privacy', 'Privacy & Data'],
+            ['diagnostics', 'Live Diagnostics'],
+          ] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => {
+                setTab(id)
+                if (id === 'privacy') void refreshPermissions()
+              }}
+              className={cx(
+                'px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors',
+                tab === id ? 'bg-primary-background text-primary-text shadow-sm' : 'text-secondary-text hover:text-primary-text',
+              )}
+            >
+              {label}
+            </button>
+          ))}
         </div>
-        <div className="flex flex-col gap-5 w-fit max-w-[700px]">
-          <ChatBotSettingPanel title="Ollama (Local / OpenAI-Compatible)">
-            <div className="flex flex-col gap-2">
-              <p className="font-medium text-sm">Host URL</p>
-              <Input
-                className="w-[400px] dark:bg-gray-800 dark:text-white"
-                placeholder="http://localhost:11434"
-                value={userConfig.ollamaHost}
-                onChange={(e) => updateConfigValue({ ollamaHost: e.currentTarget.value })}
-              />
-              <p className="font-medium text-sm mt-1">Model</p>
-              <Input
-                className="w-[400px] dark:bg-gray-800 dark:text-white"
-                placeholder="llama3.2"
-                value={userConfig.ollamaModel}
-                onChange={(e) => updateConfigValue({ ollamaModel: e.currentTarget.value })}
-              />
-              <Blockquote className="mt-1">
-                Works with Ollama, LM Studio, or llama.cpp servers. Start Ollama with{' '}
-                <code>OLLAMA_ORIGINS=chrome-extension://*</code> so Chrome allows local requests.
-              </Blockquote>
-            </div>
-          </ChatBotSettingPanel>
 
-          <ChatBotSettingPanel title="Gemini Pro">
-            <div className="flex flex-col gap-1">
-              <p className="font-medium text-sm">
-                API Key (
-                <a
-                  href="https://makersuite.google.com/app/apikey"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline"
-                >
-                  how to create key
-                </a>
-                )
+        {tab === 'models' && (
+          <div className="flex flex-col gap-5">
+            <section className="flex flex-col gap-2">
+              <p className="font-bold text-lg">{t('Chatbots')}</p>
+              <p className="text-xs text-secondary-text leading-relaxed">
+                ChatGPT, Claude, Gemini, and Grok use your signed-in Chrome sessions directly — zero second subscription, zero third-party proxy.
               </p>
-              <Input
-                className="w-[400px] dark:bg-gray-800 dark:text-white"
-                placeholder="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-                value={userConfig.geminiApiKey}
-                onChange={(e) => updateConfigValue({ geminiApiKey: e.currentTarget.value })}
-                type="password"
-              />
-              <Blockquote className="mt-1">{t('Your keys are stored locally')}</Blockquote>
-            </div>
-          </ChatBotSettingPanel>
+              <EnabledBotsSettings userConfig={userConfig} updateConfigValue={updateConfigValue} />
+            </section>
 
-          <ChatBotSettingPanel title="Claude (Configured)">
-            <RadioGroup
-              options={Object.entries(ClaudeMode).map(([k, v]) => ({ label: `${k} ${t('Mode')}`, value: v }))}
-              value={userConfig.claudeMode}
-              onChange={(v) => updateConfigValue({ claudeMode: v as ClaudeMode })}
-            />
-            {userConfig.claudeMode === ClaudeMode.API ? (
-              <ClaudeAPISettings userConfig={userConfig} updateConfigValue={updateConfigValue} />
-            ) : userConfig.claudeMode === ClaudeMode.Webapp ? (
-              <ClaudeWebappSettings userConfig={userConfig} updateConfigValue={updateConfigValue} />
-            ) : (
-              <ClaudeOpenRouterSettings userConfig={userConfig} updateConfigValue={updateConfigValue} />
-            )}
-          </ChatBotSettingPanel>
-        </div>
-        <div className="flex flex-col gap-2 max-w-[700px]">
-          <p className="font-bold text-lg">{t('YouTube Transcript Widget')}</p>
-          <div className="flex items-center">
-            <input
-              type="checkbox"
-              id="transcriptWidgetToggle"
-              checked={transcriptWidgetVisible}
-              onChange={(e) => handleTranscriptWidgetToggle(e.target.checked)}
-              className="mr-2"
-            />
-            <label htmlFor="transcriptWidgetToggle">Show injected YouTube transcript widget (opt-in)</label>
+            {/* Progressive disclosure for advanced/BYOK/local configs */}
+            <div className="flex flex-col gap-3">
+              <CollapsibleCard title="BYOK API Keys — Gemini Pro" subtitle="Optional direct Google AI API key (stored locally)">
+                <div className="flex flex-col gap-1">
+                  <p className="font-medium text-xs">
+                    API Key (
+                    <a
+                      href="https://makersuite.google.com/app/apikey"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline"
+                    >
+                      get key
+                    </a>
+                    )
+                  </p>
+                  <Input
+                    className="w-full max-w-[400px] dark:bg-gray-800 dark:text-white"
+                    placeholder="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                    value={userConfig.geminiApiKey}
+                    onChange={(e) => updateConfigValue({ geminiApiKey: e.currentTarget.value })}
+                    type="password"
+                  />
+                  <Blockquote className="mt-1">{t('Your keys are stored locally')}</Blockquote>
+                </div>
+              </CollapsibleCard>
+
+              {import.meta.env.LOCAL_CHAT && (
+                <CollapsibleCard title="macOS Local CLI Helper" subtitle="Claude Code & ChatGPT (Codex) via native messaging">
+                  <p className="text-xs text-secondary-text leading-relaxed">
+                    Uses your Mac’s signed-in command-line apps inside an isolated temporary directory with shell tools disabled. Run <code>node native/install.mjs</code> to update registration.
+                  </p>
+                </CollapsibleCard>
+              )}
+            </div>
           </div>
-          <p className="text-xs opacity-70">
-            Off by default to keep YouTube clean. You can still pull transcripts on demand using Side Panel → Grab Page / YT.
-          </p>
-        </div>
-        <ShortcutPanel />
-        <div className="w-[300px]">
-          <p className="font-bold text-lg mb-3">{t('Language')}</p>
-          <LanguageSelection />
-        </div>
-        <ThemeSettingModal />
+        )}
+
+        {tab === 'mcp' && <McpServersSettings />}
+
+        {tab === 'privacy' && (
+          <div className="flex flex-col gap-5">
+            <section className="rounded-xl border border-primary-border p-4 bg-white/70 dark:bg-white/[0.03] flex flex-col gap-3">
+              <div className="flex items-center gap-2">
+                <FiShield size={15} />
+                <h2 className="font-semibold text-sm">Inspect &amp; Revoke Site Permissions</h2>
+              </div>
+              <p className="text-xs text-secondary-text">
+                BuddyBeep uses zero telemetry, zero cloud accounts, and zero auto-injected content scripts. Host access is granted only when you enable a model.
+              </p>
+              {grantedOrigins.length ? (
+                <ul className="divide-y divide-primary-border rounded-lg border border-primary-border overflow-hidden">
+                  {grantedOrigins.map((origin) => (
+                    <li key={origin} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                      <code className="truncate text-primary-text">{origin}</code>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void revokeOriginPermission(origin).then(() => refreshPermissions())
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-secondary hover:opacity-80 text-primary-text font-medium shrink-0"
+                      >
+                        Revoke
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-secondary-text italic">No optional host permissions granted.</p>
+              )}
+            </section>
+
+            <section className="rounded-xl border border-primary-border p-4 bg-white/70 dark:bg-white/[0.03] flex flex-col gap-3">
+              <h2 className="font-semibold text-sm">Local Storage Controls</h2>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleExportData()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-secondary hover:opacity-85 text-xs font-medium"
+                >
+                  <FiDownload size={13} /> Export local data (.json)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleWipeData()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-500/40 text-red-700 dark:text-red-400 hover:bg-red-500/10 text-xs font-medium"
+                >
+                  <FiTrash2 size={13} /> Wipe all local storage
+                </button>
+              </div>
+            </section>
+
+            <section className="rounded-xl border border-primary-border p-4 bg-white/70 dark:bg-white/[0.03] flex flex-col gap-4">
+              <ShortcutPanel />
+              <div className="w-[260px]">
+                <p className="font-semibold text-sm mb-2">{t('Language')}</p>
+                <LanguageSelection />
+              </div>
+              <ThemeSettingModal />
+            </section>
+          </div>
+        )}
+
+        {tab === 'diagnostics' && (
+          <div className="-mx-8 -mb-5">
+            <DiagnosticsPage />
+          </div>
+        )}
       </div>
+
       {(dirty || saving) && (
         <motion.div
-          className="sticky bottom-0 w-full bg-primary-background border-t-2 border-primary-border px-5 py-4 drop-shadow flex flex-row items-center justify-center"
-          initial={{ y: 100 }}
+          className="sticky bottom-0 w-full bg-primary-background border-t border-primary-border px-5 py-3 flex flex-row items-center justify-center text-xs"
+          initial={{ y: 60 }}
           animate={{ y: 0 }}
           transition={{ type: 'tween', ease: 'easeInOut' }}
         >

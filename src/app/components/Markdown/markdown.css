@@ -10,6 +10,10 @@
     padding-left: 1em;
     margin-bottom: 5px;
   }
+  & ol {
+    list-style: decimal;
+    padding-left: 1.5em;
+  }
   & li p {
     margin-top: 5px;
     margin-bottom: 5px;

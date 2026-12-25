@@ -1,9 +1,9 @@
 {
   "appName": {
-    "message": "BuddyBeep: Your Everyday AI Personal Assistant"
+    "message": "BuddyBeep: AI Battle Arena & Multi-AI Side Panel"
   },
   "appDesc": {
-    "message": "Elevates browsing with AI-powered summaries, video insights, curated prompts, personalized queries, and direct AI chats"
+    "message": "Chat with 2–4 AIs in Group Chat or pit ChatGPT, Claude, Gemini & Grok across 7 AI Battle modes & image arena. Zero login."
   },
   "Ask": {
     "message": "Ask"

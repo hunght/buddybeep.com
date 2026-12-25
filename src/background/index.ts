@@ -1,8 +1,19 @@
 import Browser from 'webextension-polyfill'
 import { ALL_IN_ONE_PAGE_ID } from '~app/consts'
+import { BrowserChatBot, WebProvider } from '~app/bots/browser-chat'
+import { PROVIDER_PERMISSION_INFO } from '~app/utils/permissions'
+import { loadBotHubStore, mutateBotHubStore, syncRoutineAlarms } from '~services/bot-hub'
 import { getUserConfig } from '~services/user-config'
-import { trackInstallSource } from './source'
-import contentTest from './contentTest?script'
+import { uuid } from '~utils'
+import {
+  appendBotMessage,
+  canConsumeAutoRun,
+  computeNextRoutineRunAt,
+  consumeAutoRun,
+  markMissedRoutines,
+  parseRoutineAlarmName,
+  upsertBotRoutine,
+} from '~utils/bot-hub-engine'
 import logger from '~utils/logger'
 import { SidePanelMessageType } from '~app/types/sidePanel'
 
@@ -24,54 +35,33 @@ function isSafeRouteSegment(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value)
 }
 
-async function openAppPage({ agentId, botId }: { agentId?: string; botId?: string } = {}) {
+async function openAppPage({ agentId, botId, path }: { agentId?: string; botId?: string; path?: string } = {}) {
   const tabs = await Browser.tabs.query({})
-  const url = Browser.runtime.getURL('app.html') + (agentId ? `#/chat-agent/${agentId}/${botId}` : '')
-  const tab = tabs.find((tab) => tab.url?.startsWith(url))
-  if (tab) {
-    await Browser.tabs.update(tab.id, { active: true })
-    return
+  let hash = ''
+  if (path && /^\/[A-Za-z0-9/_-]{0,128}$/.test(path)) {
+    hash = `#${path}`
+  } else if (agentId && botId) {
+    hash = `#/chat-agent/${agentId}/${botId}`
+  } else {
+    const { startupPage } = await getUserConfig()
+    hash = startupPage === ALL_IN_ONE_PAGE_ID ? '' : `#/chat/${startupPage}`
   }
-  if (agentId && botId) {
-    await Browser.tabs.create({ url })
-    return
-  }
-  const { startupPage } = await getUserConfig()
-  const hash = startupPage === ALL_IN_ONE_PAGE_ID ? '' : `#/chat/${startupPage}`
-  await Browser.tabs.create({ url: `app.html${hash}` })
-}
-
-async function openSettingPage() {
-  const tabs = await Browser.tabs.query({})
-  const url = Browser.runtime.getURL('app.html#/setting')
-  const tab = tabs.find((tab) => tab.url?.startsWith(url))
-  if (tab) {
+  const url = Browser.runtime.getURL('app.html') + hash
+  const tab = tabs.find((item) => item.url?.startsWith(url))
+  if (tab?.id) {
     await Browser.tabs.update(tab.id, { active: true })
     return
   }
   await Browser.tabs.create({ url })
 }
 
-Browser.action.onClicked.addListener(async (tab) => {
-  openSidePanel()
-  executeContentScript(tab)
-})
-
-async function executeContentScript(tab: Browser.Tabs.Tab) {
-  if (!tab.id || !isSafeHttpUrl(tab.url)) {
-    return
-  }
-  try {
-    // Try toggling the existing overlay first (script already injected)
-    await chrome.tabs.sendMessage(tab.id, { type: 'mountApp' })
-  } catch {
-    // Script not yet injected — inject it (mount() runs automatically)
-    chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      files: [contentTest],
-    })
-  }
+async function openSettingPage() {
+  await openAppPage({ path: '/setting' })
 }
+
+Browser.action.onClicked.addListener(async (tab) => {
+  await openSidePanelWithTabId(tab.id)
+})
 
 Browser.contextMenus.onClicked.addListener(async (info, tab) => {
   const message = {
@@ -82,7 +72,7 @@ Browser.contextMenus.onClicked.addListener(async (info, tab) => {
 
   switch (info.menuItemId) {
     case 'composeThis': {
-      await chrome.sidePanel.open({ tabId: tab?.id })
+      await openSidePanelWithTabId(tab?.id)
       const composeMessage: SidePanelMessageType = {
         ...message,
         subType: 'compose',
@@ -94,7 +84,7 @@ Browser.contextMenus.onClicked.addListener(async (info, tab) => {
       break
     }
     case 'replyToThis': {
-      await chrome.sidePanel.open({ tabId: tab?.id })
+      await openSidePanelWithTabId(tab?.id)
       const composeMessage: SidePanelMessageType = {
         ...message,
         subType: 'reply',
@@ -106,7 +96,7 @@ Browser.contextMenus.onClicked.addListener(async (info, tab) => {
       break
     }
     case 'explainThis': {
-      await chrome.sidePanel.open({ tabId: tab?.id })
+      await openSidePanelWithTabId(tab?.id)
       const composeMessage: SidePanelMessageType = {
         ...message,
         subType: null,
@@ -123,40 +113,43 @@ Browser.contextMenus.onClicked.addListener(async (info, tab) => {
 Browser.runtime.onInstalled.addListener((details) => {
   if (details.reason === 'install') {
     Browser.tabs.create({ url: 'app.html#' })
-    trackInstallSource()
   }
-  chrome.contextMenus.create({
-    id: 'buddyBeep',
-    title: 'BuddyBeep',
-    contexts: ['selection'],
+  void loadBotHubStore().then(async (store) => {
+    const { store: updated, changed } = markMissedRoutines(store)
+    if (changed) await mutateBotHubStore(() => updated)
+    await syncRoutineAlarms(updated)
   })
-  chrome.contextMenus.create({
-    id: 'composeThis',
-    parentId: 'buddyBeep',
-    title: 'Compose this',
-    contexts: ['selection'],
-  })
-  chrome.contextMenus.create({
-    id: 'replyToThis',
-    parentId: 'buddyBeep',
-    title: 'Reply to this',
-    contexts: ['selection'],
-  })
-  chrome.contextMenus.create({
-    id: 'explainThis',
-    parentId: 'buddyBeep',
-    title: 'Explain this',
-    contexts: ['selection'],
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({
+      id: 'buddyBeep',
+      title: 'BuddyBeep',
+      contexts: ['selection'],
+    })
+    chrome.contextMenus.create({
+      id: 'composeThis',
+      parentId: 'buddyBeep',
+      title: 'Compose this',
+      contexts: ['selection'],
+    })
+    chrome.contextMenus.create({
+      id: 'replyToThis',
+      parentId: 'buddyBeep',
+      title: 'Reply to this',
+      contexts: ['selection'],
+    })
+    chrome.contextMenus.create({
+      id: 'explainThis',
+      parentId: 'buddyBeep',
+      title: 'Explain this',
+      contexts: ['selection'],
+    })
   })
 })
 
 Browser.commands.onCommand.addListener(async (command) => {
-  if (command === 'open-app') {
+  if (command === 'open-side-panel') {
     logger.debug(`Command: ${command}`)
     openSidePanel()
-    chrome.tabs.query({ active: true, currentWindow: true }, async ([tab]) => {
-      executeContentScript(tab)
-    })
   }
 })
 
@@ -188,12 +181,10 @@ Browser.runtime.onMessage.addListener(async (message, sender) => {
     }
 
     case 'openMainApp': {
-      if (
-        isTrustedExtensionSender(sender) &&
-        isSafeRouteSegment(message.agentId) &&
-        isSafeRouteSegment(message.botId)
-      ) {
+      if (isTrustedExtensionSender(sender) && isSafeRouteSegment(message.agentId) && isSafeRouteSegment(message.botId)) {
         openAppPage({ agentId: message.agentId, botId: message.botId })
+      } else if (isTrustedExtensionSender(sender) && typeof message.path === 'string') {
+        openAppPage({ path: message.path })
       } else {
         openAppPage()
       }
@@ -216,30 +207,129 @@ Browser.runtime.onMessage.addListener(async (message, sender) => {
 })
 
 async function openSidePanelWithTabId(tabId: number | undefined) {
-  if (tabId) {
-    chrome.sidePanel.setOptions({
-      path: 'sidepanel.html',
-      enabled: true,
-    })
-    await chrome.sidePanel.open({ tabId })
-    await chrome.sidePanel.setOptions({
-      path: 'sidepanel.html',
-      enabled: true,
-    })
-  }
+  if (!tabId) return
+  chrome.sidePanel.setOptions({
+    path: 'sidepanel.html',
+    enabled: true,
+  })
+  await chrome.sidePanel.open({ tabId })
+  await chrome.sidePanel.setOptions({
+    path: 'sidepanel.html',
+    enabled: true,
+  })
 }
 
 function openSidePanel() {
   chrome.tabs.query({ active: true, currentWindow: true }, async ([tab]) => {
     if (!tab?.id) return
-    chrome.sidePanel.setOptions({
-      path: 'sidepanel.html',
-      enabled: true,
+    await openSidePanelWithTabId(tab.id)
+  })
+}
+
+async function handleRoutineAlarm(alarmName: string) {
+  const parsed = parseRoutineAlarmName(alarmName)
+  if (!parsed) return
+  const store = await loadBotHubStore()
+  const bot = store.bots.find((b) => b.id === parsed.botId)
+  const routine = bot?.routines.find((r) => r.id === parsed.routineId)
+  if (!bot || !routine || !routine.enabled) return
+
+  const nextRunAt = new Date(computeNextRoutineRunAt(routine)).toISOString()
+  if (routine.mode === 'remind' || !canConsumeAutoRun(store)) {
+    await mutateBotHubStore((cur) =>
+      upsertBotRoutine(cur, bot.id, {
+        ...routine,
+        missedRun: true,
+        lastStatus: 'missed',
+        nextRunAt,
+      }),
+    )
+    return
+  }
+
+  const permInfo = PROVIDER_PERMISSION_INFO[bot.modelBotId]
+  const hasPerm = permInfo
+    ? await chrome.permissions.contains({ origins: [permInfo.origin] }).catch(() => false)
+    : false
+  if (!hasPerm) {
+    await mutateBotHubStore((cur) =>
+      upsertBotRoutine(cur, bot.id, {
+        ...routine,
+        missedRun: true,
+        lastStatus: 'skipped_permission',
+        nextRunAt,
+      }),
+    )
+    return
+  }
+
+  const provider = bot.modelBotId as WebProvider
+  let replyText = ''
+  let replyError = ''
+  try {
+    const runner = new BrowserChatBot(provider)
+    const prompt = bot.about.trim()
+      ? `You are "${bot.name}". ${bot.about.trim()}\n\nScheduled routine "${routine.title}":\n${routine.prompt}`
+      : `Scheduled routine "${routine.title}":\n${routine.prompt}`
+    const stream = await runner.sendMessage({ prompt })
+    for await (const payload of stream) {
+      if (payload.text) replyText = payload.text
+    }
+  } catch (err: unknown) {
+    replyError = (err as Error)?.message || 'Scheduled routine failed.'
+  }
+
+  const nowIso = new Date().toISOString()
+  await mutateBotHubStore((cur) => {
+    let next = consumeAutoRun(cur)
+    next = upsertBotRoutine(next, bot.id, {
+      ...routine,
+      lastRunAt: nowIso,
+      nextRunAt,
+      missedRun: false,
+      lastStatus: replyError ? 'error' : 'ok',
     })
-    await chrome.sidePanel.open({ tabId: tab.id })
-    await chrome.sidePanel.setOptions({
-      path: 'sidepanel.html',
-      enabled: true,
+    next = appendBotMessage(next, bot.id, {
+      id: uuid(),
+      timestamp: nowIso,
+      sender: 'bot',
+      text: replyText || (replyError ? '' : '(no output)'),
+      ...(replyError ? { error: replyError } : {}),
+      routineTitle: routine.title,
+    })
+    const primary = next.bots.find((b) => b.isPrimary)
+    if (primary && primary.id !== bot.id) {
+      const snippet = (replyText || replyError).slice(0, 600)
+      next = appendBotMessage(next, primary.id, {
+        id: uuid(),
+        timestamp: nowIso,
+        sender: 'report',
+        sourceBotId: bot.id,
+        sourceBotName: bot.name,
+        sourceBotColor: bot.color,
+        sourceBotShape: bot.shape,
+        routineTitle: routine.title,
+        text: replyError
+          ? `**${bot.name}** routine **${routine.title}** failed: ${replyError}`
+          : `**${bot.name}** finished routine **${routine.title}**:\n\n${snippet}`,
+      })
+    }
+    return next
+  })
+}
+
+if (typeof chrome !== 'undefined' && chrome.alarms?.onAlarm) {
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    void handleRoutineAlarm(alarm.name)
+  })
+}
+
+if (typeof chrome !== 'undefined' && chrome.runtime?.onStartup) {
+  chrome.runtime.onStartup.addListener(() => {
+    void loadBotHubStore().then(async (store) => {
+      const { store: updated, changed } = markMissedRoutines(store)
+      if (changed) await mutateBotHubStore(() => updated)
+      await syncRoutineAlarms(updated)
     })
   })
 }

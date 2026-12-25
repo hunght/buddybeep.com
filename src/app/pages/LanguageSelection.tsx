@@ -1,15 +1,12 @@
 import { FC, useCallback, useMemo } from 'react'
-import Select from '~app/components/Select'
-
-import i18n, { languageCodes } from '~app/i18n'
-import { trackEvent } from '~app/plausible'
 import { t } from 'i18next'
 import { useAtom } from 'jotai'
-import { languageAtom } from '~app/state/langAtom'
 import { GrLanguage } from 'react-icons/gr'
-import { cx } from '~utils'
+import Select from '~app/components/Select'
+import i18n, { languageCodes } from '~app/i18n'
+import { languageAtom } from '~app/state/langAtom'
 
-export const LanguageSelection: FC<{ className?: string }> = ({ className }) => {
+export const LanguageSelection: FC = () => {
   const [lang, setLang] = useAtom(languageAtom)
   const languageOptions = useMemo(() => {
     const nameGenerator = new Intl.DisplayNames('en', { type: 'language' })
@@ -26,14 +23,11 @@ export const LanguageSelection: FC<{ className?: string }> = ({ className }) => 
     })
   }, [])
   const onLanguageChange = useCallback(
-    (lang: string) => {
-      setLang(lang)
-
-      i18n.changeLanguage(lang === 'auto' ? undefined : lang)
-
-      trackEvent('change_language', { lang })
+    (nextLang: string) => {
+      setLang(nextLang)
+      i18n.changeLanguage(nextLang === 'auto' ? undefined : nextLang)
     },
-    [i18n],
+    [setLang],
   )
   return (
     <div className="flex items-center gap-1">

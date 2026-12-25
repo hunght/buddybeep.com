@@ -10,25 +10,6 @@ export enum ChatGPTMode {
   OpenRouter = 'openrouter',
 }
 
-export enum ClaudeMode {
-  Webapp = 'webapp',
-  API = 'api',
-  OpenRouter = 'openrouter',
-}
-
-export enum ClaudeAPIModel {
-  'claude-2' = 'claude-2.1',
-  'claude-instant-1' = 'claude-instant-1.2',
-  'claude-3-sonnet' = 'claude-3-sonnet-20240229',
-  'claude-3-opus' = 'claude-3-opus-20240229',
-  'claude-3-haiku' = 'claude-3-haiku-20240307',
-}
-
-export enum OpenRouterClaudeModel {
-  'claude-2' = 'claude-2',
-  'claude-instant-v1' = 'claude-instant-v1',
-}
-
 const userConfigWithDefaultValue = {
   openaiApiKey: '',
   openaiApiHost: 'https://api.openai.com',
@@ -41,17 +22,10 @@ const userConfigWithDefaultValue = {
   azureOpenAIApiInstanceName: '',
   azureOpenAIApiDeploymentName: '',
   enabledBots: Object.keys(CHATBOTS).slice(0, 8) as BotId[],
-  claudeApiKey: '',
-  claudeMode: ClaudeMode.Webapp,
-  claudeApiModel: ClaudeAPIModel['claude-3-sonnet'],
   chatgptWebAccess: false,
-  claudeWebAccess: false,
   openrouterOpenAIModel: CHATGPT_API_MODELS[0] as (typeof CHATGPT_API_MODELS)[number],
-  openrouterClaudeModel: OpenRouterClaudeModel['claude-2'],
   openrouterApiKey: '',
   geminiApiKey: '',
-  ollamaHost: 'http://localhost:11434',
-  ollamaModel: 'llama3.2',
 }
 
 export type UserConfig = typeof userConfigWithDefaultValue
@@ -65,15 +39,6 @@ export async function getUserConfig(): Promise<UserConfig> {
   }
   if (result.chatgptMode === 'webapp' || result.chatgptMode === 'poe') {
     result.chatgptMode = ChatGPTMode.API
-  }
-  if (result.claudeMode === 'poe') {
-    result.claudeMode = ClaudeMode.Webapp
-  }
-  if (
-    result.claudeApiModel !== ClaudeAPIModel['claude-2'] &&
-    result.claudeApiModel !== ClaudeAPIModel['claude-instant-1']
-  ) {
-    result.claudeApiModel = ClaudeAPIModel['claude-3-sonnet']
   }
   return defaults(result, userConfigWithDefaultValue)
 }

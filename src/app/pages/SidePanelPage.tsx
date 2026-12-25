@@ -1,99 +1,120 @@
 import { useAtom } from 'jotai'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useTranslation } from 'react-i18next'
+import { FiChevronDown, FiMaximize2, FiPlusSquare, FiShield } from 'react-icons/fi'
 import Browser from 'webextension-polyfill'
 
-import logo from '~/assets/logo-48.png'
-import guildeWebContent from '~/assets/screen/guilde-web-content.png'
-import { cx } from '~/utils'
-import { buildHandoffPrompt } from '~utils/handoff'
 import { BotId } from '~app/bots'
 import BattlePanel from '~app/components/Battle/BattlePanel'
 import Button from '~app/components/Button'
 import ChatMessageInput from '~app/components/Chat/ChatMessageInput'
 import ChatMessageList from '~app/components/Chat/ChatMessageList'
-import ChatbotName from '~app/components/Chat/ChatbotName'
-import Dialog from '~app/components/Dialog'
-import { PrimaryButton } from '~app/components/PrimaryButton'
+import CommandPalette, { CommandItem } from '~app/components/CommandPalette'
+import GroupChatPanel from '~app/components/GroupChat/GroupChatPanel'
+import HistoryDialog from '~app/components/History/Dialog'
+import ShareDialog from '~app/components/Share/Dialog'
+import SwitchBotDropdown from '~app/components/SwitchBotDropdown'
 import MenuDropDown from '~app/components/side-panel/MenuDropDown'
 import { CHATBOTS } from '~app/consts'
 import { ConversationContext, ConversationContextValue } from '~app/context'
 import { useChat } from '~app/hooks/use-chat'
 import { useEnabledBots } from '~app/hooks/use-enabled-bots'
+import { useGroupChat } from '~app/hooks/use-group-chat'
 import { pendingHandoffAtom } from '~app/state/handoffAtom'
 import { sidePanelBotAtom, sidePanelSummaryAtom } from '~app/state/sidePanelAtom'
 import { buildPromptWithLang } from '~app/utils/lang'
+import { hasHostPermission, PROVIDER_PERMISSION_INFO, requestHostPermission } from '~app/utils/permissions'
 import { getLinkFromSummaryObject } from '~app/utils/summary'
-import { captureActiveTabScreenshot, grabActiveTabContext, GrabbedTabContext } from '~app/utils/tab-context'
+import {
+  ActiveTabMeta,
+  captureActiveTabScreenshot,
+  getActiveTabMeta,
+  grabActiveTabContext,
+  GrabbedTabContext,
+} from '~app/utils/tab-context'
+import { buildHandoffPrompt } from '~utils/handoff'
 
 function SidePanelPage() {
-  const [tab, setTab] = useState<'chat' | 'battle'>('chat')
-  const { t } = useTranslation()
+  const [tab, setTab] = useState<'chat' | 'compare' | 'group'>('chat')
+  const groupChat = useGroupChat()
   const [botId, setBotId] = useAtom(sidePanelBotAtom)
+  const activeBotId: BotId = botId in CHATBOTS ? botId : 'gemini'
   const [summaryText, setSummaryText] = useAtom(sidePanelSummaryAtom)
   const [pendingHandoff, setPendingHandoff] = useAtom(pendingHandoffAtom)
-  const [openSummaryModal, setOpenSummaryModal] = useState(false)
-  const [grabbingContext, setGrabbingContext] = useState(false)
   const [context, setContext] = useState<GrabbedTabContext | null>(null)
-  const [capturing, setCapturing] = useState(false)
   const [screenshot, setScreenshot] = useState<File | null>(null)
+  const [tabMeta, setTabMeta] = useState<ActiveTabMeta | null>(null)
+  const [showShareDialog, setShowShareDialog] = useState(false)
+  const [showHistory, setShowHistory] = useState(false)
+  const [showPalette, setShowPalette] = useState(false)
+  const [slashTriggerNonce, setSlashTriggerNonce] = useState(0)
+  const [needsPermission, setNeedsPermission] = useState(false)
+
   const enabledBots = useEnabledBots()
-  const botInfo = CHATBOTS[botId] ?? CHATBOTS.gemini
+  const botInfo = CHATBOTS[activeBotId]
+  const permissionInfo = PROVIDER_PERMISSION_INFO[activeBotId]
   const agentType = summaryText?.type
-  const agentId = useMemo(() => {
-    if (agentType === 'writing-assistant') {
-      return null
-    }
-    return agentType ?? null
-  }, [agentType])
+  const agentId = useMemo(() => (agentType === 'writing-assistant' ? null : agentType ?? null), [agentType])
 
   useEffect(() => {
-    if (summaryText) {
+    void getActiveTabMeta().then(setTabMeta)
+  }, [tab, activeBotId])
+
+  useEffect(() => {
+    if (!permissionInfo) {
+      setNeedsPermission(false)
       return
     }
-    const loadSummaryTextFromLocalStorage = async () => {
-      try {
-        const storedSummaryText = await Browser.storage.local.get('sidePanelSummaryAtom')
-        if (storedSummaryText.sidePanelSummaryAtom) {
-          setSummaryText(storedSummaryText.sidePanelSummaryAtom)
-          await Browser.storage.local.set({ sidePanelSummaryAtom: null })
-        }
-      } catch (error) {
-        console.error('Error loading summary text from local storage:', error)
-      }
+    let active = true
+    void hasHostPermission(permissionInfo.origin).then((granted) => {
+      if (active) setNeedsPermission(!granted)
+    })
+    return () => {
+      active = false
     }
-
-    loadSummaryTextFromLocalStorage()
-  }, [])
-
-  const chat = useChat(botId, agentId)
+  }, [permissionInfo])
 
   useEffect(() => {
-    if (pendingHandoff && pendingHandoff.targetBotId === botId && !chat.generating) {
+    if (summaryText) return
+    const loadStored = async () => {
+      try {
+        const stored = await Browser.storage.local.get('sidePanelSummaryAtom')
+        if (stored.sidePanelSummaryAtom) {
+          setSummaryText(stored.sidePanelSummaryAtom)
+          await Browser.storage.local.set({ sidePanelSummaryAtom: null })
+        }
+      } catch {
+        // Ignore storage read error
+      }
+    }
+    void loadStored()
+  }, [setSummaryText, summaryText])
+
+  const chat = useChat(activeBotId, agentId)
+
+  useEffect(() => {
+    if (pendingHandoff && pendingHandoff.targetBotId === activeBotId && !chat.generating) {
       const prompt = pendingHandoff.prompt
       setPendingHandoff(null)
-      chat.sendMessage(prompt)
+      setTab('chat')
+      void chat.sendMessage(prompt)
     }
-  }, [botId, chat, pendingHandoff, setPendingHandoff])
+  }, [activeBotId, chat, pendingHandoff, setPendingHandoff])
 
   const onSubmit = useCallback(
-    async (input: string) => {
+    async (input: string, image?: File) => {
       const prompt = context
         ? `Context from ${context.kind === 'youtube' ? 'YouTube transcript' : 'webpage'} (${context.title}):\n\n${context.text}\n\n---\n\n${input}`
         : input
-      const image = screenshot ?? undefined
+      const attached = image ?? screenshot ?? undefined
       setContext(null)
       setScreenshot(null)
-      chat.sendMessage(prompt, image)
+      await chat.sendMessage(prompt, attached)
     },
     [chat, context, screenshot],
   )
 
   useEffect(() => {
-    if (!summaryText?.type || summaryText?.content === null || chat.generating) {
-      return
-    }
-
+    if (!summaryText?.type || summaryText?.content === null || chat.generating) return
     if (
       summaryText.type === 'explain-a-concept' ||
       summaryText.type === 'summary-web-content' ||
@@ -102,71 +123,90 @@ function SidePanelPage() {
       setTab('chat')
       if (chat.agentId === 'explain-a-concept') {
         const content = `As language teacher. Explain this: ${buildPromptWithLang(summaryText.content)}. Make it fun, simple and engaging! Don't repeat my question.`
-        chat.sendMessage(content, undefined, {
+        void chat.sendMessage(content, undefined, {
           link: getLinkFromSummaryObject(summaryText),
           title: summaryText.content,
         })
-        setSummaryText((prev) => (!prev ? null : { ...prev, content: null }))
-        return
+      } else {
+        void chat.sendMessage(buildPromptWithLang(summaryText.content), undefined, {
+          link: getLinkFromSummaryObject(summaryText),
+          title: summaryText.title,
+        })
       }
-      const content = buildPromptWithLang(summaryText.content)
-      chat.sendMessage(content, undefined, {
-        link: getLinkFromSummaryObject(summaryText),
-        title: summaryText.title,
-      })
       setSummaryText((prev) => (!prev ? null : { ...prev, content: null }))
     }
-  }, [summaryText?.content, chat.generating, summaryText?.type, chat.agentId, summaryText, chat, setSummaryText])
+  }, [chat, setSummaryText, summaryText])
 
   const resetConversation = useCallback(() => {
     if (!chat.generating) {
       chat.resetConversation()
+      setContext(null)
+      setScreenshot(null)
     }
   }, [chat])
 
-  const contextValue: ConversationContextValue = useMemo(() => {
-    return {
-      reset: resetConversation,
-    }
-  }, [resetConversation])
+  const contextValue: ConversationContextValue = useMemo(() => ({ reset: resetConversation }), [resetConversation])
 
-  const openMainApp = () => {
-    chrome.runtime.sendMessage({
-      action: 'openMainApp',
-      agentId,
-      botId,
-    })
-  }
+  const openMainApp = useCallback(
+    (path?: string) => {
+      chrome.runtime.sendMessage({
+        action: 'openMainApp',
+        agentId: path ? undefined : agentId,
+        botId: path ? undefined : activeBotId,
+        path,
+      })
+    },
+    [activeBotId, agentId],
+  )
 
-  const handleGrabContext = useCallback(async () => {
-    setGrabbingContext(true)
+  const handleGrabContext = useCallback(async (kind?: 'page' | 'youtube') => {
     try {
-      const grabbed = await grabActiveTabContext()
+      const grabbed = await grabActiveTabContext(kind)
       if (grabbed) setContext(grabbed)
-    } catch (error) {
-      console.error('Failed to grab context:', error)
-    } finally {
-      setGrabbingContext(false)
+      return grabbed
+    } catch {
+      return null
     }
   }, [])
 
-  const handleScreenshot = useCallback(async () => {
-    setCapturing(true)
+  const handleCaptureScreenshot = useCallback(async () => {
     try {
       const file = await captureActiveTabScreenshot()
       setScreenshot(file)
-    } catch (error) {
-      console.error('Failed to capture screenshot:', error)
-    } finally {
-      setCapturing(false)
+      return file
+    } catch {
+      return null
     }
   }, [])
 
+  const handleSummarizeActiveTab = useCallback(async () => {
+    const grabbed = await handleGrabContext()
+    if (!grabbed) {
+      await chat.sendMessage('Summarize the key takeaways concisely in bullet points.')
+      return
+    }
+    setContext(null)
+    const label = grabbed.kind === 'youtube' ? 'YouTube transcript' : 'webpage'
+    await chat.sendMessage(
+      `Summarize the key takeaways from this ${label} (${grabbed.title}) concisely in bullet points:\n\n${grabbed.text}`,
+    )
+  }, [chat, handleGrabContext])
+
+  const handleScreenshotExplain = useCallback(async () => {
+    const shot = await handleCaptureScreenshot()
+    if (!shot) {
+      await handleSummarizeActiveTab()
+      return
+    }
+    setScreenshot(null)
+    await chat.sendMessage('Explain what is shown in this screenshot concisely.', shot)
+  }, [chat, handleCaptureScreenshot, handleSummarizeActiveTab])
+
   const otherBots = useMemo(
-    () => enabledBots.filter(({ botId: id }) => id !== botId),
-    [enabledBots, botId],
+    () => enabledBots.filter(({ botId: id }) => id !== activeBotId),
+    [activeBotId, enabledBots],
   )
-  const hasUsableMessages = chat.messages.some((m) => !!m.text?.trim() && !m.error)
+  const nextReadyBot = otherBots[0] ? { botId: otherBots[0].botId, name: otherBots[0].bot.name } : undefined
 
   const handleContinueIn = useCallback(
     (targetBotId: BotId) => {
@@ -174,172 +214,256 @@ function SidePanelPage() {
       if (!prompt) return
       setPendingHandoff({ targetBotId, prompt })
       setBotId(targetBotId)
+      setTab('chat')
     },
     [botInfo.name, chat.messages, setBotId, setPendingHandoff],
   )
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey
+      if (!mod) return
+      if (e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setShowPalette((prev) => !prev)
+      } else if (e.shiftKey && e.key.toLowerCase() === 'o') {
+        e.preventDefault()
+        resetConversation()
+      } else if (e.shiftKey && e.key.toLowerCase() === 'h' && nextReadyBot) {
+        e.preventDefault()
+        handleContinueIn(nextReadyBot.botId)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [handleContinueIn, nextReadyBot, resetConversation])
+
+  const paletteCommands: CommandItem[] = useMemo(
+    () => [
+      ...enabledBots.map(({ botId: id, bot }) => ({
+        id: `bot-${id}`,
+        group: 'Model',
+        label: bot.name,
+        hint: id === activeBotId ? 'Active' : undefined,
+        onSelect: () => {
+          setBotId(id)
+          setTab('chat')
+        },
+      })),
+      { id: 'compare', group: 'View', label: 'Compare two models', onSelect: () => setTab('compare') },
+      { id: 'bots', group: 'View', label: 'Open Bots Hub', onSelect: () => openMainApp('/bots') },
+      { id: 'group', group: 'View', label: 'Group Chat (2–4 bots)', onSelect: () => setTab('group') },
+      { id: 'new-chat', group: 'Action', label: 'New chat', hint: '⌘⇧O', onSelect: resetConversation },
+      { id: 'page', group: 'Context', label: 'Attach @page text', onSelect: () => void handleGrabContext('page') },
+      {
+        id: 'yt',
+        group: 'Context',
+        label: 'Attach @youtube transcript',
+        onSelect: () => void handleGrabContext('youtube'),
+      },
+      {
+        id: 'shot',
+        group: 'Context',
+        label: 'Capture @screenshot',
+        onSelect: () => void handleCaptureScreenshot(),
+      },
+      ...(nextReadyBot && chat.messages.length
+        ? [
+            {
+              id: 'handoff',
+              group: 'Action',
+              label: `Continue in ${nextReadyBot.name}`,
+              hint: '⌘⇧H',
+              onSelect: () => handleContinueIn(nextReadyBot.botId),
+            },
+          ]
+        : []),
+      { id: 'export', group: 'Action', label: 'Export Markdown (.md)', onSelect: () => setShowShareDialog(true) },
+      { id: 'settings', group: 'View', label: 'Open Settings', onSelect: () => openMainApp('/setting') },
+      { id: 'diag', group: 'View', label: 'Open Diagnostics', onSelect: () => openMainApp('/diagnostics') },
+    ],
+    [
+      activeBotId,
+      chat.messages.length,
+      enabledBots,
+      handleCaptureScreenshot,
+      handleContinueIn,
+      handleGrabContext,
+      nextReadyBot,
+      openMainApp,
+      resetConversation,
+      setBotId,
+    ],
+  )
+
   return (
     <ConversationContext.Provider value={contextValue}>
-      <div className="flex flex-col overflow-hidden bg-primary-background h-full">
-        <div className="border-b border-solid border-primary-border flex flex-row items-center justify-between gap-2 pt-3 pb-2 mx-3">
-          <div className="flex flex-row items-center gap-1">
-            <img src={logo} className="w-[30px] cursor-pointer" onClick={openMainApp} />
+      <div className="flex flex-col overflow-hidden bg-[#f9f9f7] dark:bg-[#161618] h-full w-full text-primary-text">
+        {/* Zone A — Minimal 44px Top Bar */}
+        <header className="h-[44px] shrink-0 px-2.5 border-b border-primary-border flex items-center justify-between gap-1.5 bg-white/70 dark:bg-black/20">
+          <div className="flex items-center gap-1 min-w-0">
+            <SwitchBotDropdown
+              selectedBotId={activeBotId}
+              onChange={(id) => {
+                setBotId(id)
+                setTab('chat')
+              }}
+              onOpenCompare={() => setTab('compare')}
+              onOpenBotsHub={() => openMainApp('/bots')}
+              onOpenGroupChat={() => setTab('group')}
+              triggerNode={
+                <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-secondary hover:opacity-90 text-xs font-medium max-w-[170px]">
+                  <img src={botInfo.avatar} alt="" className="w-3.5 h-3.5 rounded-sm object-contain shrink-0" />
+                  <span className="truncate">{botInfo.name}</span>
+                  <FiChevronDown size={13} className="opacity-65 shrink-0" />
+                </span>
+              }
+            />
+            {tab === 'compare' && (
+              <button
+                type="button"
+                onClick={() => setTab('chat')}
+                className="px-2 py-1 rounded-lg text-[11px] font-medium bg-primary-blue text-white shrink-0"
+              >
+                Compare ×
+              </button>
+            )}
+            {tab === 'group' && (
+              <button
+                type="button"
+                onClick={() => setTab('chat')}
+                className="px-2 py-1 rounded-lg text-[11px] font-medium bg-primary-blue text-white shrink-0"
+              >
+                Group ×
+              </button>
+            )}
           </div>
-          <span className="isolate inline-flex rounded-md shadow-sm">
-            <button
-              type="button"
-              onClick={() => setTab('chat')}
-              className={cx(
-                'relative inline-flex items-center rounded-tl-2xl bg-white px-3 py-2 text-sm font-semibold text-gray-900 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-10',
-                tab === 'chat'
-                  ? 'bg-indigo-600 text-white hover:bg-indigo-500'
-                  : 'ring-1 ring-inset ring-gray-300 bg-white text-gray-900 hover:bg-gray-50',
-              )}
-            >
-              {t('Chat')}
-            </button>
-            <button
-              onClick={() => setTab('battle')}
-              type="button"
-              className={cx(
-                'relative -ml-px inline-flex items-center px-3 py-2 text-sm font-semibold text-gray-900 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-10 rounded-tr-2xl',
-                tab === 'battle'
-                  ? 'bg-indigo-600 text-white hover:bg-indigo-500'
-                  : 'ring-1 ring-inset ring-gray-300 bg-white text-gray-900 hover:bg-gray-50',
-              )}
-            >
-              Compare
-            </button>
-          </span>
 
-          <div className="flex flex-row items-center gap-2">
-            <img src={botInfo.avatar} className="w-4 h-4 object-contain rounded-full" />
-            <div>
-              <ChatbotName botId={botId} name={botInfo.name} onSwitchBot={setBotId} />
+          <div className="flex items-center gap-0.5 shrink-0">
+            <button
+              type="button"
+              aria-label="New chat"
+              title="New chat (⌘⇧O)"
+              onClick={resetConversation}
+              className="p-1.5 rounded-lg text-secondary-text hover:text-primary-text hover:bg-secondary"
+            >
+              <FiPlusSquare size={15} />
+            </button>
+            <button
+              type="button"
+              aria-label="Open Full App"
+              title="Open Full App"
+              onClick={() => openMainApp(tab === 'compare' ? '/battle' : tab === 'group' ? '/group' : undefined)}
+              className="p-1.5 rounded-lg text-secondary-text hover:text-primary-text hover:bg-secondary"
+            >
+              <FiMaximize2 size={14} />
+            </button>
+            <MenuDropDown
+              onOpenHistory={() => setShowHistory(true)}
+              onExportMarkdown={() => setShowShareDialog(true)}
+              onOpenSettings={() => openMainApp('/setting')}
+              onOpenDiagnostics={() => openMainApp('/diagnostics')}
+            />
+          </div>
+        </header>
+
+        {/* Just-in-time optional host permission strip */}
+        {tab === 'chat' && needsPermission && permissionInfo && (
+          <div className="mx-2.5 mt-2 px-3 py-2 rounded-xl border border-primary-border bg-secondary/70 flex items-center justify-between gap-2 text-[11px]">
+            <div className="flex items-start gap-2 min-w-0">
+              <FiShield size={13} className="shrink-0 mt-0.5 opacity-75" />
+              <span className="text-primary-text leading-snug">{permissionInfo.note}</span>
             </div>
+            <button
+              type="button"
+              className="shrink-0 px-2.5 py-1 rounded-lg bg-primary-blue text-white font-medium"
+              onClick={() => {
+                void requestHostPermission(permissionInfo.origin).then((ok) => {
+                  if (ok) setNeedsPermission(false)
+                })
+              }}
+            >
+              Allow
+            </button>
           </div>
+        )}
 
-          <div className="flex flex-row items-center gap-3">
-            <MenuDropDown onExpand={openMainApp} clearHistory={resetConversation} />
-          </div>
-        </div>
         {tab === 'chat' ? (
           <>
+            {/* Zone B — Calm Message Stream */}
             <ChatMessageList
-              onClick={(prompt) => {
-                chat.sendMessage(prompt)
-              }}
-              avatar={null}
-              botId={botId}
+              onClick={(prompt) => void chat.sendMessage(prompt)}
+              avatar={botInfo.avatar}
+              botId={activeBotId}
               messages={chat.messages}
-              className="mx-3"
+              className="px-3"
+              nextReadyBot={nextReadyBot}
+              onContinueIn={handleContinueIn}
+              onExportMarkdown={() => setShowShareDialog(true)}
+              tabMeta={tabMeta}
+              onSummarizeActiveTab={() => void handleSummarizeActiveTab()}
+              onScreenshotExplain={() => void handleScreenshotExplain()}
+              onOpenSlashPrompts={() => setSlashTriggerNonce((n) => n + 1)}
             />
-            <Dialog
-              title={t('Summarize Web')}
-              open={openSummaryModal}
-              onClose={() => {
-                setOpenSummaryModal(false)
-              }}
-              className="w-full mx-1 "
-            >
-              <img src={guildeWebContent} className="w-full  " />
-            </Dialog>
-            <div className="flex flex-col mx-3 my-3 gap-2">
-              <hr className="grow border-primary-border" />
-              {context && (
-                <div className="flex items-center justify-between gap-2 text-xs text-green-700 bg-green-50 dark:bg-green-900/20 dark:text-green-400 rounded-lg px-3 py-1.5">
-                  <span className="truncate">
-                    {context.kind === 'youtube' ? 'YT transcript' : 'Page'}: {context.title} ({context.text.length} chars)
-                  </span>
-                  <button
-                    type="button"
-                    className="font-bold opacity-70 hover:opacity-100"
-                    onClick={() => setContext(null)}
-                  >
-                    ×
-                  </button>
-                </div>
-              )}
-              {screenshot && (
-                <div className="flex items-center justify-between gap-2 text-xs text-blue-700 bg-blue-50 dark:bg-blue-900/20 dark:text-blue-400 rounded-lg px-3 py-1.5">
-                  <span className="truncate">Screenshot attached ({Math.round(screenshot.size / 1024)} KB)</span>
-                  <button
-                    type="button"
-                    className="font-bold opacity-70 hover:opacity-100"
-                    onClick={() => setScreenshot(null)}
-                  >
-                    ×
-                  </button>
-                </div>
-              )}
-              <div className="flex items-center gap-2 flex-wrap">
-                <PrimaryButton
-                  title={grabbingContext ? 'Grabbing...' : 'Grab Page / YT'}
-                  onClick={handleGrabContext}
-                  disabled={grabbingContext}
-                />
-                {chat.bot.supportsImageInput && (
-                  <PrimaryButton
-                    title={capturing ? 'Capturing...' : 'Screenshot'}
-                    onClick={handleScreenshot}
-                    disabled={capturing}
-                  />
-                )}
-                <PrimaryButton
-                  title={t('Summarize Web')}
-                  onClick={async () => {
-                    chrome.tabs.query({ active: true, currentWindow: true }, async ([activeTab]) => {
-                      if (!activeTab?.id) return
-                      try {
-                        const result = await chrome.tabs.sendMessage(activeTab.id, { type: 'mountApp' })
-                        if (result && result.type !== 'mounted') {
-                          setOpenSummaryModal(true)
-                        }
-                      } catch {
-                        setOpenSummaryModal(true)
-                      }
-                    })
-                  }}
-                />
-                {hasUsableMessages && !chat.generating && otherBots.length > 0 && (
-                  <select
-                    aria-label="Continue in another model"
-                    defaultValue=""
-                    className="ml-auto text-xs rounded-md bg-secondary text-primary-text border border-primary-border px-2 py-1 outline-none cursor-pointer"
-                    onChange={(e) => {
-                      const target = e.target.value as BotId
-                      e.target.value = ''
-                      if (target) handleContinueIn(target)
-                    }}
-                  >
-                    <option value="">Continue in…</option>
-                    {otherBots.map(({ botId: id, bot }) => (
-                      <option key={id} value={id}>
-                        {bot.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
+
+            {/* Zone C — Context-Aware Composer */}
+            <div className="px-2.5 pb-2.5 pt-1.5 shrink-0">
               <ChatMessageInput
                 mode="compact"
                 disabled={chat.generating}
                 autoFocus={true}
-                placeholder={t('Ask me anything...')}
+                supportImageInput={chat.bot.supportsImageInput}
                 onSubmit={onSubmit}
+                context={context}
+                onClearContext={() => setContext(null)}
+                screenshot={screenshot}
+                onClearScreenshot={() => setScreenshot(null)}
+                onGrabContext={handleGrabContext}
+                onCaptureScreenshot={handleCaptureScreenshot}
+                slashTriggerNonce={slashTriggerNonce}
                 actionButton={
                   chat.generating ? (
-                    <Button text={t('Stop')} color="flat" size="small" onClick={chat.stopGenerating} />
+                    <Button text="Stop" color="flat" size="tiny" onClick={chat.stopGenerating} />
                   ) : (
-                    <Button text={t('Send')} color="primary" type="submit" size="normal" className="text-lg" />
+                    <Button text="Send" color="primary" type="submit" size="tiny" />
                   )
                 }
               />
             </div>
           </>
+        ) : tab === 'compare' ? (
+          <BattlePanel
+            layout="narrow"
+            onOpenFullArena={() => openMainApp('/battle')}
+            onContinueWithWinner={(winnerBotId, prompt) => {
+              setPendingHandoff({ targetBotId: winnerBotId, prompt })
+              setBotId(winnerBotId)
+              setTab('chat')
+            }}
+          />
         ) : (
-          <BattlePanel />
+          <GroupChatPanel
+            layout="narrow"
+            groupChat={groupChat}
+            onOpenFullGroupChat={() => openMainApp('/group')}
+            onContinueInSingleChat={(targetBotId, prompt) => {
+              setPendingHandoff({ targetBotId, prompt })
+              setBotId(targetBotId)
+              setTab('chat')
+            }}
+          />
         )}
+
+        {showShareDialog && (
+          <ShareDialog
+            open={true}
+            onClose={() => setShowShareDialog(false)}
+            botName={botInfo.name}
+            messages={chat.messages}
+          />
+        )}
+        {showHistory && <HistoryDialog botId={activeBotId} open={true} onClose={() => setShowHistory(false)} />}
+        <CommandPalette open={showPalette} onClose={() => setShowPalette(false)} commands={paletteCommands} />
       </div>
     </ConversationContext.Provider>
   )

@@ -1,4 +1,5 @@
 import { BotId } from '~app/bots'
+import { OutputImage } from '~app/bots/abstract-bot'
 import { ChatError } from '~utils/errors'
 
 export interface ChatMessageModel {
@@ -6,6 +7,7 @@ export interface ChatMessageModel {
   author: BotId | 'user'
   text: string | null
   image?: Blob
+  outputImages?: OutputImage[]
   error?: ChatError
 }
 

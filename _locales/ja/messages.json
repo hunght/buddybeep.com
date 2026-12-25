@@ -1,9 +1,9 @@
 {
   "appName": {
-    "message": "BuddyBeep: あなたのAI探索コンパニオン"
+    "message": "BuddyBeep: AIバトルアリーナ＆マルチAIサイドパネル"
   },
   "appDesc": {
-    "message": "AI要約、動画分析、プロンプトライブラリ、カスタム質問、ライブAIチャットでウェブ閲覧を強化。"
+    "message": "2〜4体のAIとグループチャット、またはChatGPT・Claude・Gemini・Grokを7つのAIバトル＆画像対決で比較。ログイン不要。"
   },
   "Ask": {
     "message": "質問する"

@@ -1,21 +1,13 @@
-import { CatchBoundary, Outlet } from '@tanstack/react-router'
-import { useAtomValue } from 'jotai'
-import { themeColorAtom } from '~app/state'
-
+import { Outlet } from '@tanstack/react-router'
 import Sidebar from './Sidebar'
 
 function Layout() {
-  const themeColor = useAtomValue(themeColorAtom)
-
   return (
-    <main className="h-screen grid grid-cols-[auto_1fr] bg-[#e7e7e7] dark:bg-primary-background">
+    <main className="h-screen grid grid-cols-[auto_1fr] bg-[#f4f4f2] dark:bg-[#141416] text-primary-text">
       <Sidebar />
-      <div className="px-[15px] py-3 h-full overflow-hidden">
+      <div className="p-3 h-full overflow-hidden">
         <Outlet />
       </div>
-      {/* <DiscountModal />
-      <PremiumModal />
-      <ReleaseNotesModal /> */}
     </main>
   )
 }

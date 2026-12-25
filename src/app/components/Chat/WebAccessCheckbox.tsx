@@ -18,9 +18,6 @@ const WebAccessCheckbox: FC<Props> = (props) => {
     if (props.botId === 'chatgpt' && !import.meta.env.LOCAL_CHAT) {
       return 'chatgptWebAccess'
     }
-    if (props.botId === 'claude') {
-      return 'claudeWebAccess'
-    }
   }, [props.botId])
 
   useEffect(() => {

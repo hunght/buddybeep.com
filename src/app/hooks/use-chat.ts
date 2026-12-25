@@ -1,6 +1,5 @@
 import { useAtom, useAtomValue } from 'jotai'
 import { useCallback, useEffect, useMemo } from 'react'
-import { trackEvent } from '~app/plausible'
 import { chatFamily } from '~app/state/chatFamily'
 import { compressImageFile } from '~app/utils/image-compression'
 import { setConversationMessages } from '~services/chat-history'
@@ -65,8 +64,6 @@ export function useChat(botId: BotId, agentId: string | null) {
 
   const sendMessage = useCallback(
     async (input: string, image?: File, summary?: { link: string; title: string }): Promise<string> => {
-      trackEvent('send_message', { botId, withImage: !!image, name: chatState.bot.name })
-
       if (chatState.generatingMessageId) {
         stopGenerating()
       }
@@ -103,6 +100,9 @@ export function useChat(botId: BotId, agentId: string | null) {
           lastAnswer = answer.text
           updateMessage(botMessageId, (message) => {
             message.text = answer.text
+            if (answer.images) {
+              message.outputImages = answer.images
+            }
           })
         }
       } catch (err: unknown) {

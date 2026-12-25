@@ -1,57 +1,82 @@
-import React, { FC } from 'react'
-import { Fragment } from 'react'
 import { Menu, Transition } from '@headlessui/react'
-import { Bars3Icon } from '@heroicons/react/24/outline'
-import { IoMdRemoveCircleOutline } from 'react-icons/io'
-import { t } from 'i18next'
-import { LanguageSelection } from '~app/pages/LanguageSelection'
-import { BiExpand } from 'react-icons/bi'
-import Tooltip from '~app/components/Tooltip'
+import { FC, Fragment } from 'react'
+import { FiActivity, FiClock, FiDownload, FiMoreHorizontal, FiSettings } from 'react-icons/fi'
 
-const MenuDropDown: FC<{ onExpand: () => void; clearHistory: () => void }> = ({ onExpand, clearHistory }) => {
+interface Props {
+  onOpenHistory: () => void
+  onExportMarkdown: () => void
+  onOpenSettings: () => void
+  onOpenDiagnostics: () => void
+}
+
+const MenuDropDown: FC<Props> = ({ onOpenHistory, onExportMarkdown, onOpenSettings, onOpenDiagnostics }) => {
   return (
-    <Menu as="div" className="relative ml-3 text-primary-text ">
-      <div>
-        <Tooltip content={t('Menu')}>
-          <Menu.Button className="relative flex max-w-xs items-center text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 ">
-            <span className="absolute -inset-1.5" />
-            <span className="sr-only">Open user menu</span>
-            <Bars3Icon className="block h-6 w-6" aria-hidden="true" />
-          </Menu.Button>
-        </Tooltip>
-      </div>
+    <Menu as="div" className="relative text-primary-text">
+      <Menu.Button
+        aria-label="More actions"
+        title="More actions"
+        className="p-1.5 rounded-lg text-secondary-text hover:text-primary-text hover:bg-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-blue"
+      >
+        <FiMoreHorizontal size={16} />
+      </Menu.Button>
       <Transition
         as={Fragment}
-        enter="transition ease-out duration-200"
+        enter="transition ease-out duration-100"
         enterFrom="transform opacity-0 scale-95"
         enterTo="transform opacity-100 scale-100"
         leave="transition ease-in duration-75"
         leaveFrom="transform opacity-100 scale-100"
         leaveTo="transform opacity-0 scale-95"
       >
-        <Menu.Items className="absolute right-0 z-10 mt-2 w-48 origin-top-right rounded-md  shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none bg-secondary px-2 py-3 gap-2">
+        <Menu.Items className="absolute right-0 z-30 mt-1.5 w-48 origin-top-right rounded-xl border border-primary-border bg-primary-background shadow-lg focus:outline-none py-1">
           <Menu.Item>
-            <LanguageSelection />
+            {({ active }) => (
+              <button
+                type="button"
+                onClick={onOpenHistory}
+                className={`w-full px-3 py-2 text-left text-xs flex items-center gap-2.5 ${active ? 'bg-secondary' : ''}`}
+              >
+                <FiClock size={14} className="opacity-75" />
+                History
+              </button>
+            )}
           </Menu.Item>
           <Menu.Item>
-            <div
-              className="flex flex-row hover:bg-primary-blue  cursor-pointer items-center gap-1 rounded  py-2"
-              onClick={() => {
-                onExpand()
-              }}
-            >
-              <BiExpand size={24} className="  bg-secondary p-1 rounded-[10px] w-fit  hover:opacity-80" />
-              <span>{t('Expand')}</span>
-            </div>
+            {({ active }) => (
+              <button
+                type="button"
+                onClick={onExportMarkdown}
+                className={`w-full px-3 py-2 text-left text-xs flex items-center gap-2.5 ${active ? 'bg-secondary' : ''}`}
+              >
+                <FiDownload size={14} className="opacity-75" />
+                Export Markdown
+              </button>
+            )}
+          </Menu.Item>
+          <div className="my-1 border-t border-primary-border" />
+          <Menu.Item>
+            {({ active }) => (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className={`w-full px-3 py-2 text-left text-xs flex items-center gap-2.5 ${active ? 'bg-secondary' : ''}`}
+              >
+                <FiSettings size={14} className="opacity-75" />
+                Settings
+              </button>
+            )}
           </Menu.Item>
           <Menu.Item>
-            <div
-              onClick={clearHistory}
-              className="flex flex-row hover:bg-primary-blue cursor-pointer items-center gap-1 rounded py-2"
-            >
-              <IoMdRemoveCircleOutline className=" bg-secondary p-1 rounded text-2xl" />
-              <span>{t('Clear history')}</span>
-            </div>
+            {({ active }) => (
+              <button
+                type="button"
+                onClick={onOpenDiagnostics}
+                className={`w-full px-3 py-2 text-left text-xs flex items-center gap-2.5 ${active ? 'bg-secondary' : ''}`}
+              >
+                <FiActivity size={14} className="opacity-75" />
+                Diagnostics
+              </button>
+            )}
           </Menu.Item>
         </Menu.Items>
       </Transition>

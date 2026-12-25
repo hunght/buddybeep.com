@@ -7,6 +7,7 @@ import { Prompt, loadLocalPrompts } from '~services/prompts'
 
 const LIBRARY_PROMPT: Prompt = {
   agentId: 'PROMPT_LIBRARY',
+  botId: 'gemini',
   name: t('Open Prompt Library'),
   prompt: '',
 }

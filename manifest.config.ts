@@ -20,20 +20,20 @@ export default defineManifest(async () => {
       type: 'module',
     },
     action: {},
-    host_permissions: [
-      'https://gemini.google.com/',
-      'https://*.anthropic.com/',
-      'https://*.claude.ai/',
-    ],
+    host_permissions: [],
     optional_host_permissions: [
+      'https://gemini.google.com/*',
+      'https://claude.ai/*',
+      'https://*.claude.ai/*',
       'https://grok.com/*',
       'https://chatgpt.com/*',
+      'https://*.duckduckgo.com/*',
       'http://localhost/*',
       'http://127.0.0.1/*',
-      'https://*.duckduckgo.com/*',
     ],
     permissions: [
       ...(process.env.BUDDY_LOCAL_KEY ? ['nativeMessaging'] : []),
+      'alarms',
       'contextMenus',
       'storage',
       'unlimitedStorage',
@@ -44,21 +44,13 @@ export default defineManifest(async () => {
     side_panel: {
       default_path: 'sidepanel.html',
     },
-    content_scripts: [
-      {
-        matches: ['https://www.youtube.com/*'],
-        js: ['src/content-script/youtube-caption/index.tsx'],
-      },
-    ],
     commands: {
-      'open-app': {
+      'open-side-panel': {
         suggested_key: {
           default: 'Alt+B',
-          windows: 'Alt+B',
-          linux: 'Alt+B',
-          mac: 'Command+B',
+          mac: 'Command+Shift+Y',
         },
-        description: 'Open BuddyBeep app',
+        description: 'Toggle BuddyBeep Side Panel',
       },
     },
   }

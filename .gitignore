@@ -35,3 +35,6 @@ build/*
 *.pem
 *.key
 native/*.json
+
+# Isolated verification builds and local evidence
+.verification/
